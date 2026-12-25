@@ -9,6 +9,7 @@ import {
   Clock,
   Flame,
   Plus,
+  Share2,
   Star,
   Store,
   Timer,
@@ -69,6 +70,7 @@ export const ChefView = () => {
     addChefMenuItem,
     toggleChefDishAvailability,
     setAppMode,
+    openShareCard,
   } = useDashboard();
 
   const [chefTab, setChefTab] = useState('dashboard');
@@ -199,6 +201,16 @@ export const ChefView = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={openShareCard}
+              aria-label="Share project card"
+              title="Share project card"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#13161F] text-slate-300 transition-colors hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+
             {/* Custom Dark Kitchen Picker Dropdown */}
             <div className="relative">
               <button

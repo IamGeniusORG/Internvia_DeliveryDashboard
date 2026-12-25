@@ -11,6 +11,7 @@ import { LandingView } from '@/components/landing/LandingView';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { ChefView } from '@/components/chef/ChefView';
 import { ToastContainer } from '@/components/ui/ToastContainer';
+import { ShareCardModal } from '@/components/ui/ShareCardModal';
 import { PageTransition } from '@/components/ui/MotionPrimitives';
 
 const DashboardContent = () => {
@@ -66,6 +67,7 @@ const DashboardContent = () => {
         )}
       </AnimatePresence>
       {appMode !== APP_MODES.PARTNER ? <ToastContainer /> : null}
+      <ShareCardModal />
     </>
   );
 };

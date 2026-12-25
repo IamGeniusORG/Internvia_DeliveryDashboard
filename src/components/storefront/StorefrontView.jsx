@@ -9,6 +9,7 @@ import {
   Heart,
   MapPin,
   Search,
+  Share2,
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
@@ -62,6 +63,7 @@ export const StorefrontView = () => {
     setAppMode,
     loginUser,
     logoutUser,
+    openShareCard,
   } = useDashboard();
 
   const [storeTab, setStoreTab] = useState(
@@ -259,6 +261,17 @@ export const StorefrontView = () => {
           </div>
 
           <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
+            <button
+              type="button"
+              onClick={openShareCard}
+              aria-label="Share project card"
+              title="Share project card"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden xl:inline">Share</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setAppMode(APP_MODES.CHEF)}

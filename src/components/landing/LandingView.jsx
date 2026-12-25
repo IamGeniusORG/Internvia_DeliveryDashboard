@@ -12,6 +12,7 @@ import {
   MapPin,
   PartyPopper,
   Percent,
+  Share2,
   Sparkles,
   Star,
   Store,
@@ -141,6 +142,7 @@ export const LandingView = () => {
     earningsSummary,
     isOnline,
     selectedZone,
+    openShareCard,
   } = useDashboard();
 
   const [dishIndex, setDishIndex] = useState(0);
@@ -221,6 +223,16 @@ export const LandingView = () => {
             <span className="truncate">{selectedZone.name}</span>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={openShareCard}
+              aria-label="Share project card"
+              title="Share project card"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-amber-300/60 hover:bg-white/20 sm:text-sm"
+            >
+              <Share2 className="h-4 w-4 text-amber-200" aria-hidden="true" />
+              <span className="hidden md:inline">Share</span>
+            </button>
             <button
               type="button"
               onClick={() => openStorefrontWithPreset()}

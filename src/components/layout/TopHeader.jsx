@@ -1,4 +1,4 @@
-import { MapPin, Radio, RotateCcw } from 'lucide-react';
+import { MapPin, Radio, RotateCcw, Share2 } from 'lucide-react';
 import { APP_MODES, PARTNER_PROFILE } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
 import { useDashboard } from '@/hooks/useDashboard';
@@ -19,6 +19,7 @@ export const TopHeader = () => {
     resetDemoData,
     autoDispatch,
     setAutoDispatch,
+    openShareCard,
   } = useDashboard();
 
   const bonusLabel = earningsSummary.nextTier
@@ -151,6 +152,16 @@ export const TopHeader = () => {
               className={`h-4 w-4 ${autoDispatch ? 'animate-pulse' : ''}`}
               aria-hidden="true"
             />
+          </button>
+
+          <button
+            type="button"
+            onClick={openShareCard}
+            aria-label="Share project card"
+            title="Share project card"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-fp-hairline bg-fp-card text-fp-muted transition-colors hover:border-fp-crimson/50 hover:text-fp-text"
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <button

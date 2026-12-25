@@ -106,3 +106,28 @@ export const PROMO_COUPONS = Object.freeze({
   WELCOME30: { code: 'WELCOME30', type: 'percent', value: 30, maxDiscount: 150, minSubtotal: 199, label: '30% OFF up to ₹150' },
   FLAT50: { code: 'FLAT50', type: 'percent', value: 50, maxDiscount: 120, minSubtotal: 159, label: 'FLAT 50% OFF up to ₹120' },
 });
+
+export const PROJECT_META = Object.freeze({
+  name: 'crave ✦ & FleetPulse',
+  headline: 'crave ✦ — Live Food Delivery Ecosystem',
+  tagline: 'From sizzling wok to your doorstep, live.',
+  description:
+    'A local-first, 3-sided food delivery ecosystem combining an animated customer storefront, Chef Studio kitchen console, and FleetPulse rider dispatch cockpit with live Leaflet GPS & OSRM road routing.',
+  author: 'Tanmay Dey',
+  handle: 'iamGeniusORG',
+  program: 'Internvia Web Development Internship · Step 1',
+  repoUrl: 'https://github.com/IamGeniusORG/Internvia_DeliveryDashboard',
+  previewImage: '/images/share-preview.jpg',
+  previewAlt:
+    'crave live food delivery ecosystem landing hero showing animated Kolkata Chicken Biryani showcase, Chef Studio, and FleetPulse Rider App CTAs',
+  stack: Object.freeze([
+    'React 18',
+    'Vite',
+    'Tailwind CSS',
+    'Framer Motion',
+    'Leaflet + OSM',
+    'OSRM Routing',
+    'LocalStorage',
+    'BroadcastChannel',
+  ]),
+});

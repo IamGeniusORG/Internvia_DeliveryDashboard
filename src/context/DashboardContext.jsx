@@ -124,6 +124,10 @@ export const DashboardProvider = ({ children }) => {
   const [favorites, setFavorites] = useState(loadFavorites);
   const [chefMenuState, setChefMenuState] = useState(loadChefMenuState);
   const [chefWithdrawn, setChefWithdrawn] = useState(loadChefWithdrawn);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+
+  const openShareCard = useCallback(() => setIsShareOpen(true), []);
+  const closeShareCard = useCallback(() => setIsShareOpen(false), []);
 
   const timersRef = useRef(new Map());
   const busRef = useRef(null);
@@ -708,6 +712,9 @@ export const DashboardProvider = ({ children }) => {
       favorites,
       restaurants,
       chefWithdrawn,
+      isShareOpen,
+      openShareCard,
+      closeShareCard,
       setSelectedZoneId,
       setStorefrontPreset,
       setAutoDispatch,
@@ -753,6 +760,9 @@ export const DashboardProvider = ({ children }) => {
       favorites,
       restaurants,
       chefWithdrawn,
+      isShareOpen,
+      openShareCard,
+      closeShareCard,
       toggleFavorite,
       addChefMenuItem,
       toggleChefDishAvailability,

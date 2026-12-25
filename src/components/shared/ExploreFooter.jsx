@@ -6,6 +6,7 @@ import {
   Instagram,
   Linkedin,
   MapPin,
+  Share2,
   Twitter,
   Youtube,
   Facebook,
@@ -18,8 +19,12 @@ const LANGUAGES = ['English', 'বাংলা', 'हिन्दी'];
 const REGIONS = ['India', 'Global'];
 
 export const ExploreFooter = ({ showAccordions = true }) => {
-  const { setAppMode, openStorefrontWithPreset, setSelectedZoneId } =
-    useDashboard();
+  const {
+    setAppMode,
+    openStorefrontWithPreset,
+    setSelectedZoneId,
+    openShareCard,
+  } = useDashboard();
 
   const [openAccordion, setOpenAccordion] = useState(null);
   const [region, setRegion] = useState('India');
@@ -301,6 +306,16 @@ export const ExploreFooter = ({ showAccordions = true }) => {
                 Learn More
               </h3>
               <ul className="mt-3 space-y-2 text-sm text-slate-500">
+                <li>
+                  <button
+                    type="button"
+                    onClick={openShareCard}
+                    className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline"
+                  >
+                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Share Project Card</span>
+                  </button>
+                </li>
                 <li><a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-slate-900">Privacy</a></li>
                 <li><a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-slate-900">Security</a></li>
                 <li><a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-slate-900">Terms</a></li>
