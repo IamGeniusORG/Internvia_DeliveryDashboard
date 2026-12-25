@@ -1,0 +1,784 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { DashboardContext } from '@/context/context';
+import { createSeedState } from '@/data/mockData';
+import { RESTAURANTS } from '@/data/restaurants';
+import {
+  buildDailyChartData,
+  buildWeeklyChartData,
+  calculateEarningsSummary,
+  calculateIncentiveState,
+  calculatePartnerMetrics,
+  getOrderCounts,
+  getOrderPayout,
+} from '@/utils/calculations';
+import { calculateCartTotals } from '@/utils/cart';
+import {
+  APP_MODES,
+  CHEF_MENU_STORAGE_KEY,
+  CHEF_PAYOUT_STORAGE_KEY,
+  DELIVERY_ZONES,
+  FAVORITES_STORAGE_KEY,
+  NEXT_STATUS_MAP,
+  ORDER_STATUS,
+  REALTIME_CHANNEL_NAME,
+  STORAGE_VERSION,
+} from '@/utils/constants';
+import { formatCurrency } from '@/utils/formatters';
+import { createRealtimeBus } from '@/utils/realtime';
+import {
+  clearDashboardState,
+  isValidDashboardPayload,
+  loadCartState,
+  loadDashboardState,
+  loadUserState,
+  saveCartState,
+  saveDashboardState,
+  saveUserState,
+} from '@/utils/storage';
+import {
+  ACTION_TYPES,
+  createInitialState,
+  dashboardReducer,
+} from '@/context/dashboardReducer';
+
+const TOAST_TTL_MS = 3500;
+const AUTO_DISPATCH_MS = 18000;
+const TRACKED_KEY = 'internvia_tracked_ids_v1';
+
+const loadTrackedIds = () => {
+  try {
+    const raw = window.localStorage.getItem(TRACKED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const loadFavorites = () => {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const loadChefMenuState = () => {
+  try {
+    const raw = window.localStorage.getItem(CHEF_MENU_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : { customItems: [], unavailableIds: [] };
+    return {
+      customItems: Array.isArray(parsed?.customItems) ? parsed.customItems : [],
+      unavailableIds: Array.isArray(parsed?.unavailableIds) ? parsed.unavailableIds : [],
+    };
+  } catch {
+    return { customItems: [], unavailableIds: [] };
+  }
+};
+
+const loadChefWithdrawn = () => {
+  try {
+    const raw = window.localStorage.getItem(CHEF_PAYOUT_STORAGE_KEY);
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const EMPTY_CART = {
+  restaurantId: null,
+  restaurantName: '',
+  restaurantAddress: '',
+  items: [],
+};
+
+export const DashboardProvider = ({ children }) => {
+  const [state, dispatch] = useReducer(
+    dashboardReducer,
+    undefined,
+    () => createInitialState(loadDashboardState(createSeedState()))
+  );
+
+  const [cart, setCart] = useState(loadCartState);
+  const [user, setUser] = useState(loadUserState);
+  const [selectedZoneId, setSelectedZoneId] = useState(DELIVERY_ZONES[0].id);
+  const [storefrontPreset, setStorefrontPreset] = useState({
+    storeTab: 'Delivery',
+    pureVeg: false,
+    offersOnly: false,
+    dishFilter: '',
+    searchQuery: '',
+  });
+  const [trackedOrderIds, setTrackedOrderIds] = useState(loadTrackedIds);
+  const [autoDispatch, setAutoDispatch] = useState(false);
+  const [favorites, setFavorites] = useState(loadFavorites);
+  const [chefMenuState, setChefMenuState] = useState(loadChefMenuState);
+  const [chefWithdrawn, setChefWithdrawn] = useState(loadChefWithdrawn);
+
+  const timersRef = useRef(new Map());
+  const busRef = useRef(null);
+  const suppressBroadcastRef = useRef(false);
+
+  const {
+    isOnline,
+    orders,
+    rejectedCount,
+    dailyTargetOrders,
+    weeklyEarnings,
+  } = state;
+
+  const selectedZone = useMemo(
+    () =>
+      DELIVERY_ZONES.find((zone) => zone.id === selectedZoneId) ??
+      DELIVERY_ZONES[0],
+    [selectedZoneId]
+  );
+
+  // Persist operational state & broadcast across browser tabs in real time
+  useEffect(() => {
+    const payload = {
+      version: STORAGE_VERSION,
+      isOnline,
+      orders,
+      rejectedCount,
+      dailyTargetOrders,
+      weeklyEarnings,
+    };
+    saveDashboardState(payload);
+
+    if (suppressBroadcastRef.current) {
+      suppressBroadcastRef.current = false;
+      return;
+    }
+    busRef.current?.post({ type: 'SYNC_STORAGE', payload });
+  }, [isOnline, orders, rejectedCount, dailyTargetOrders, weeklyEarnings]);
+
+  useEffect(() => {
+    saveCartState(cart);
+  }, [cart]);
+
+  useEffect(() => {
+    saveUserState(user);
+  }, [user]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TRACKED_KEY, JSON.stringify(trackedOrderIds));
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [trackedOrderIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites));
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [favorites]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CHEF_MENU_STORAGE_KEY,
+        JSON.stringify(chefMenuState)
+      );
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [chefMenuState]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CHEF_PAYOUT_STORAGE_KEY, String(chefWithdrawn));
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [chefWithdrawn]);
+
+  const dismissToast = useCallback((id) => {
+    const timerId = timersRef.current.get(id);
+    if (timerId) {
+      window.clearTimeout(timerId);
+      timersRef.current.delete(id);
+    }
+    dispatch({ type: ACTION_TYPES.DISMISS_TOAST, payload: id });
+  }, []);
+
+  const pushToast = useCallback(
+    (title, message, tone = 'success') => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      dispatch({
+        type: ACTION_TYPES.ADD_TOAST,
+        payload: { id, title, message, tone },
+      });
+      const timerId = window.setTimeout(() => {
+        dismissToast(id);
+      }, TOAST_TTL_MS);
+      timersRef.current.set(id, timerId);
+    },
+    [dismissToast]
+  );
+
+  // Listen for live cross-tab updates (Customer tab <-> Partner tab!)
+  useEffect(() => {
+    const bus = createRealtimeBus(REALTIME_CHANNEL_NAME, (message) => {
+      if (message.type === 'SYNC_STORAGE' && isValidDashboardPayload(message.payload)) {
+        suppressBroadcastRef.current = true;
+        dispatch({
+          type: ACTION_TYPES.SYNC_EXTERNAL_STATE,
+          payload: message.payload,
+        });
+      }
+      if (message.type === 'NEW_ORDER_ALERT' && message.order) {
+        pushToast(
+          'New live order!',
+          `${message.order.restaurantName} · ${formatCurrency(getOrderPayout(message.order))}`,
+          'info'
+        );
+      }
+    });
+    busRef.current = bus;
+    return () => {
+      bus.close();
+      busRef.current = null;
+    };
+  }, [pushToast]);
+
+  // Optional real-time incoming order generator inside Partner Portal
+  useEffect(() => {
+    if (!autoDispatch || !isOnline) return undefined;
+    const intervalId = window.setInterval(() => {
+      const openRestaurants = RESTAURANTS.filter((rest) => rest.isOpen);
+      const picked =
+        openRestaurants[Math.floor(Math.random() * openRestaurants.length)];
+      const names = [
+        'Soham Chatterjee',
+        'Ishita Dutta',
+        'Arjun Kapoor',
+        'Nandini Sen',
+        'Rishabh Paul',
+      ];
+      const addresses = [
+        'Block CF, Salt Lake',
+        'Action Area II, New Town',
+        'Park Mansions, Park Street',
+        'Gariahat Road, Ballygunge',
+      ];
+      const id = `ORD-${Math.floor(8500 + Math.random() * 1400)}`;
+      const newOrder = {
+        id,
+        restaurantName: picked.name,
+        pickupAddress: picked.address,
+        customerName: names[Math.floor(Math.random() * names.length)],
+        dropoffAddress: addresses[Math.floor(Math.random() * addresses.length)],
+        distanceKm: picked.distanceKm,
+        estimatedMins: picked.baseEtaMins,
+        actualMins: null,
+        itemsCount: Math.floor(1 + Math.random() * 4),
+        baseFare: Math.round(45 + picked.distanceKm * 10),
+        tip: [0, 10, 20, 30][Math.floor(Math.random() * 4)],
+        rating: null,
+        status: ORDER_STATUS.PENDING,
+        createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        source: 'live-stream',
+      };
+      dispatch({ type: ACTION_TYPES.PLACE_ORDER, payload: newOrder });
+      pushToast(
+        'Incoming live order',
+        `${picked.name} (${formatCurrency(newOrder.baseFare + newOrder.tip)})`,
+        'info'
+      );
+    }, AUTO_DISPATCH_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [autoDispatch, isOnline, pushToast]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
+
+  const toggleOnline = useCallback(() => {
+    const goingOnline = !isOnline;
+    dispatch({ type: ACTION_TYPES.TOGGLE_ONLINE });
+    pushToast(
+      goingOnline ? 'Shift Online' : 'Shift Paused',
+      goingOnline
+        ? 'You are now visible for incoming orders.'
+        : 'New order requests paused. Active trips stay open.',
+      goingOnline ? 'success' : 'warning'
+    );
+  }, [isOnline, pushToast]);
+
+  const advanceOrderStatus = useCallback(
+    (orderId) => {
+      const order = orders.find((item) => item.id === orderId);
+      if (!order) return;
+
+      if (order.status === ORDER_STATUS.PENDING && !isOnline) {
+        pushToast(
+          'You are offline',
+          'Go online to accept incoming delivery requests.',
+          'warning'
+        );
+        return;
+      }
+
+      const nextStatus = NEXT_STATUS_MAP[order.status];
+      if (!nextStatus) return;
+
+      dispatch({
+        type: ACTION_TYPES.ADVANCE_ORDER_STATUS,
+        payload: { orderId, nowIso: new Date().toISOString() },
+      });
+
+      if (nextStatus === ORDER_STATUS.ACCEPTED) {
+        pushToast(
+          'Order accepted',
+          `Head to ${order.restaurantName} for pickup.`,
+          'info'
+        );
+      } else if (nextStatus === ORDER_STATUS.PICKED_UP) {
+        pushToast(
+          'Pickup confirmed',
+          `En route to ${order.customerName} (${order.dropoffAddress}).`,
+          'info'
+        );
+      } else if (nextStatus === ORDER_STATUS.DELIVERED) {
+        const previousCompleted = orders.filter(
+          (item) => item.status === ORDER_STATUS.DELIVERED
+        ).length;
+        const prevIncentive = calculateIncentiveState(previousCompleted);
+        const nextIncentive = calculateIncentiveState(previousCompleted + 1);
+        const earned = getOrderPayout(order);
+
+        if (
+          nextIncentive.incentiveBonus > prevIncentive.incentiveBonus &&
+          nextIncentive.currentTier
+        ) {
+          pushToast(
+            `${nextIncentive.currentTier.label} unlocked!`,
+            `+${formatCurrency(earned)} trip & ${formatCurrency(nextIncentive.incentiveBonus)} total bonus.`,
+            'success'
+          );
+        } else {
+          pushToast(
+            'Delivery completed',
+            `${formatCurrency(earned)} added to today’s payout.`,
+            'success'
+          );
+        }
+      }
+    },
+    [orders, isOnline, pushToast]
+  );
+
+  const rejectOrder = useCallback(
+    (orderId) => {
+      const order = orders.find((item) => item.id === orderId);
+      if (!order || order.status !== ORDER_STATUS.PENDING) return;
+
+      dispatch({
+        type: ACTION_TYPES.REJECT_ORDER,
+        payload: { orderId },
+      });
+      pushToast(
+        'Order skipped',
+        `${order.id} removed. Acceptance rate updated.`,
+        'warning'
+      );
+    },
+    [orders, pushToast]
+  );
+
+  const addToCart = useCallback(
+    (restaurant, menuItem) => {
+      setCart((prev) => {
+        if (prev.restaurantId && prev.restaurantId !== restaurant.id && prev.items.length > 0) {
+          return {
+            restaurantId: restaurant.id,
+            restaurantName: restaurant.name,
+            restaurantAddress: restaurant.address,
+            items: [{ ...menuItem, quantity: 1 }],
+          };
+        }
+        const existing = prev.items.find((item) => item.id === menuItem.id);
+        const nextItems = existing
+          ? prev.items.map((item) =>
+              item.id === menuItem.id
+                ? { ...item, quantity: item.quantity + 1 }
+                : item
+            )
+          : [...prev.items, { ...menuItem, quantity: 1 }];
+        return {
+          restaurantId: restaurant.id,
+          restaurantName: restaurant.name,
+          restaurantAddress: restaurant.address,
+          items: nextItems,
+        };
+      });
+      pushToast('Added to cart', `${menuItem.name} from ${restaurant.name}`, 'success');
+    },
+    [pushToast]
+  );
+
+  const updateCartItemQty = useCallback((menuItemId, delta) => {
+    setCart((prev) => {
+      const nextItems = prev.items
+        .map((item) =>
+          item.id === menuItemId
+            ? { ...item, quantity: item.quantity + delta }
+            : item
+        )
+        .filter((item) => item.quantity > 0);
+      if (nextItems.length === 0) return EMPTY_CART;
+      return { ...prev, items: nextItems };
+    });
+  }, []);
+
+  const clearCart = useCallback(() => setCart(EMPTY_CART), []);
+
+  const placeCustomerOrder = useCallback(
+    ({ customerName, dropoffAddress, couponCode, tip }) => {
+      if (cart.items.length === 0) return null;
+      const totals = calculateCartTotals(cart.items, couponCode, tip);
+      const restaurant = RESTAURANTS.find((item) => item.id === cart.restaurantId);
+      const orderId = `ORD-${Math.floor(8500 + Math.random() * 1400)}`;
+      const newOrder = {
+        id: orderId,
+        restaurantName: cart.restaurantName,
+        pickupAddress: cart.restaurantAddress || restaurant?.address || 'Kolkata Hub',
+        customerName: customerName.trim() || user?.name || 'Guest Diner',
+        dropoffAddress: dropoffAddress.trim() || selectedZone.name,
+        distanceKm: Number(
+          ((restaurant?.distanceKm ?? selectedZone.distanceKmBase) + 0.2).toFixed(1)
+        ),
+        estimatedMins: Math.max(
+          12,
+          (restaurant?.baseEtaMins ?? 24) + selectedZone.etaOffset
+        ),
+        actualMins: null,
+        itemsCount: totals.itemCount,
+        baseFare: totals.partnerBaseFare,
+        tip: totals.tip,
+        rating: null,
+        status: ORDER_STATUS.PENDING,
+        createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        source: 'storefront',
+        orderSummary: cart.items.map((item) => `${item.quantity}x ${item.name}`).join(', '),
+        customerPaid: totals.grandTotal,
+      };
+
+      dispatch({ type: ACTION_TYPES.PLACE_ORDER, payload: newOrder });
+      setTrackedOrderIds((prev) => [orderId, ...prev.slice(0, 4)]);
+      setCart(EMPTY_CART);
+      busRef.current?.post({ type: 'NEW_ORDER_ALERT', order: newOrder });
+      pushToast(
+        'Live order placed!',
+        `${orderId} sent straight to the Partner Dashboard.`,
+        'success'
+      );
+      return newOrder;
+    },
+    [cart, user, selectedZone, pushToast]
+  );
+
+  const rateOrder = useCallback(
+    (orderId, rating) => {
+      dispatch({ type: ACTION_TYPES.RATE_ORDER, payload: { orderId, rating } });
+      pushToast(
+        'Thanks for rating!',
+        `Your ${rating}★ feedback updated the partner KPIs live.`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const setAppMode = useCallback((mode) => {
+    dispatch({ type: ACTION_TYPES.SET_APP_MODE, payload: mode });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openStorefrontWithPreset = useCallback((preset = {}) => {
+    setStorefrontPreset({
+      storeTab: 'Delivery',
+      pureVeg: false,
+      offersOnly: false,
+      dishFilter: '',
+      searchQuery: '',
+      ...preset,
+    });
+    dispatch({
+      type: ACTION_TYPES.SET_APP_MODE,
+      payload: APP_MODES.STOREFRONT,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const setActiveTab = useCallback((tab) => {
+    dispatch({ type: ACTION_TYPES.SET_ACTIVE_TAB, payload: tab });
+  }, []);
+
+  const setOrderFilter = useCallback((filter) => {
+    dispatch({ type: ACTION_TYPES.SET_ORDER_FILTER, payload: filter });
+  }, []);
+
+  const resetDemoData = useCallback(() => {
+    clearDashboardState();
+    setTrackedOrderIds([]);
+    dispatch({
+      type: ACTION_TYPES.RESET_DEMO_DATA,
+      payload: createSeedState(),
+    });
+    pushToast(
+      'Demo data restored',
+      'Orders, earnings, and metrics reset to initial seed state.',
+      'info'
+    );
+  }, [pushToast]);
+
+  const loginUser = useCallback(
+    (profile) => {
+      setUser(profile);
+      pushToast('Welcome!', `Signed in as ${profile.name}.`, 'success');
+    },
+    [pushToast]
+  );
+
+  const logoutUser = useCallback(() => {
+    setUser(null);
+    pushToast('Signed out', 'You can browse and order as a guest anytime.', 'info');
+  }, [pushToast]);
+
+  const toggleFavorite = useCallback(
+    (restaurantId) => {
+      setFavorites((prev) => {
+        const exists = prev.includes(restaurantId);
+        const next = exists
+          ? prev.filter((id) => id !== restaurantId)
+          : [...prev, restaurantId];
+        pushToast(
+          exists ? 'Removed from favorites' : 'Saved to favorites',
+          exists
+            ? 'Updated your saved places list.'
+            : 'Find it anytime inside your Profile drawer.',
+          exists ? 'info' : 'success'
+        );
+        return next;
+      });
+    },
+    [pushToast]
+  );
+
+  const addChefMenuItem = useCallback(
+    (restaurantId, dish) => {
+      const newDish = {
+        id: `chef-${Date.now()}`,
+        restaurantId,
+        name: dish.name.trim(),
+        price: Math.max(20, Number(dish.price) || 199),
+        isVeg: Boolean(dish.isVeg),
+        desc: dish.desc.trim() || 'Freshly added by our kitchen team today.',
+        bestSeller: true,
+        image: dish.image || '/images/dish-biryani.jpg',
+      };
+      setChefMenuState((prev) => ({
+        ...prev,
+        customItems: [newDish, ...prev.customItems],
+      }));
+      pushToast(
+        'Dish published live!',
+        `${newDish.name} is now visible in the Customer Storefront menu.`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const toggleChefDishAvailability = useCallback(
+    (dishId) => {
+      setChefMenuState((prev) => {
+        const unavailable = prev.unavailableIds.includes(dishId);
+        return {
+          ...prev,
+          unavailableIds: unavailable
+            ? prev.unavailableIds.filter((id) => id !== dishId)
+            : [...prev.unavailableIds, dishId],
+        };
+      });
+    },
+    []
+  );
+
+  const withdrawChefFunds = useCallback(
+    (amount) => {
+      if (amount <= 0) return;
+      setChefWithdrawn((prev) => prev + amount);
+      pushToast(
+        'Withdrawal successful!',
+        `${formatCurrency(amount)} transferred to your linked kitchen account.`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const restaurants = useMemo(
+    () =>
+      RESTAURANTS.map((rest) => {
+        const customForRest = chefMenuState.customItems.filter(
+          (item) => item.restaurantId === rest.id
+        );
+        const mergedMenu = [...customForRest, ...rest.menu].map((item) => ({
+          ...item,
+          isUnavailable: chefMenuState.unavailableIds.includes(item.id),
+        }));
+        return {
+          ...rest,
+          menu: mergedMenu,
+        };
+      }),
+    [chefMenuState]
+  );
+
+  const orderCounts = useMemo(() => getOrderCounts(orders), [orders]);
+  const earningsSummary = useMemo(
+    () => calculateEarningsSummary(orders),
+    [orders]
+  );
+  const metrics = useMemo(
+    () => calculatePartnerMetrics(orders, rejectedCount, dailyTargetOrders),
+    [orders, rejectedCount, dailyTargetOrders]
+  );
+  const dailyChartData = useMemo(() => buildDailyChartData(orders), [orders]);
+  const weeklyChartData = useMemo(
+    () =>
+      buildWeeklyChartData(
+        weeklyEarnings,
+        earningsSummary.totalPayout,
+        earningsSummary.completedCount
+      ),
+    [weeklyEarnings, earningsSummary.totalPayout, earningsSummary.completedCount]
+  );
+  const trackedOrders = useMemo(
+    () =>
+      trackedOrderIds
+        .map((id) => orders.find((order) => order.id === id))
+        .filter(Boolean),
+    [trackedOrderIds, orders]
+  );
+
+  const value = useMemo(
+    () => ({
+      isOnline,
+      orders,
+      appMode: state.appMode,
+      activeTab: state.activeTab,
+      activeFilter: state.activeFilter,
+      toasts: state.toasts,
+      orderCounts,
+      earningsSummary,
+      metrics,
+      dailyChartData,
+      weeklyChartData,
+      cart,
+      user,
+      selectedZone,
+      zones: DELIVERY_ZONES,
+      storefrontPreset,
+      trackedOrders,
+      autoDispatch,
+      favorites,
+      restaurants,
+      chefWithdrawn,
+      setSelectedZoneId,
+      setStorefrontPreset,
+      setAutoDispatch,
+      toggleFavorite,
+      addChefMenuItem,
+      toggleChefDishAvailability,
+      withdrawChefFunds,
+      toggleOnline,
+      advanceOrderStatus,
+      rejectOrder,
+      addToCart,
+      updateCartItemQty,
+      clearCart,
+      placeCustomerOrder,
+      rateOrder,
+      setAppMode,
+      openStorefrontWithPreset,
+      setActiveTab,
+      setOrderFilter,
+      resetDemoData,
+      dismissToast,
+      loginUser,
+      logoutUser,
+    }),
+    [
+      isOnline,
+      orders,
+      state.appMode,
+      state.activeTab,
+      state.activeFilter,
+      state.toasts,
+      orderCounts,
+      earningsSummary,
+      metrics,
+      dailyChartData,
+      weeklyChartData,
+      cart,
+      user,
+      selectedZone,
+      storefrontPreset,
+      trackedOrders,
+      autoDispatch,
+      favorites,
+      restaurants,
+      chefWithdrawn,
+      toggleFavorite,
+      addChefMenuItem,
+      toggleChefDishAvailability,
+      withdrawChefFunds,
+      toggleOnline,
+      advanceOrderStatus,
+      rejectOrder,
+      addToCart,
+      updateCartItemQty,
+      clearCart,
+      placeCustomerOrder,
+      rateOrder,
+      setAppMode,
+      openStorefrontWithPreset,
+      setActiveTab,
+      setOrderFilter,
+      resetDemoData,
+      dismissToast,
+      loginUser,
+      logoutUser,
+    ]
+  );
+
+  return (
+    <DashboardContext.Provider value={value}>
+      {children}
+    </DashboardContext.Provider>
+  );
+};

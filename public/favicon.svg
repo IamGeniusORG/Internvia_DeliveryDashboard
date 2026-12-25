@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Crave">
+  <defs>
+    <linearGradient id="crave-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F04754" />
+      <stop offset="100%" stop-color="#C81E2B" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#crave-bg)" />
+  <text
+    x="29"
+    y="45"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="40"
+    font-style="italic"
+    font-weight="700"
+    fill="#FFFFFF"
+  >c</text>
+  <path
+    d="M46 14 L47.9 19.6 L53.5 21.5 L47.9 23.4 L46 29 L44.1 23.4 L38.5 21.5 L44.1 19.6 Z"
+    fill="#FFD166"
+  />
+</svg>

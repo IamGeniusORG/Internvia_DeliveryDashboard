@@ -1,0 +1,259 @@
+import { useMemo, useState } from 'react';
+import {
+  Clock,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  Star,
+  Tag,
+  X,
+} from 'lucide-react';
+import { formatCurrency } from '@/utils/formatters';
+import { BackdropOverlay, SlideDrawer } from '@/components/ui/MotionPrimitives';
+
+export const MenuDrawer = ({
+  restaurant,
+  zoneEtaOffset,
+  cart,
+  onAddItem,
+  onUpdateQty,
+  onOpenCart,
+  onClose,
+}) => {
+  const [query, setQuery] = useState('');
+  const [vegOnly, setVegOnly] = useState(false);
+
+  const eta = Math.max(12, restaurant.baseEtaMins + zoneEtaOffset);
+
+  const filteredMenu = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return restaurant.menu.filter((item) => {
+      if (vegOnly && !item.isVeg) return false;
+      if (q && !item.name.toLowerCase().includes(q) && !item.desc.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [restaurant.menu, query, vegOnly]);
+
+  const getItemQty = (menuItemId) => {
+    if (cart.restaurantId !== restaurant.id) return 0;
+    return cart.items.find((item) => item.id === menuItemId)?.quantity ?? 0;
+  };
+
+  const cartCount =
+    cart.restaurantId === restaurant.id
+      ? cart.items.reduce((sum, item) => sum + item.quantity, 0)
+      : 0;
+  const cartSubtotal =
+    cart.restaurantId === restaurant.id
+      ? cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+      : 0;
+
+  return (
+    <BackdropOverlay
+      onClose={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm"
+    >
+      <SlideDrawer className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        {/* Banner image header */}
+        <div className="relative h-44 shrink-0 overflow-hidden bg-slate-900">
+          <img
+            src={restaurant.image}
+            alt={restaurant.name}
+            className="h-full w-full object-cover opacity-90"
+            onError={(event) => {
+              event.currentTarget.style.display = 'none';
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/20" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md hover:bg-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <div className="absolute inset-x-5 bottom-4 text-white">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2
+                  id="menu-drawer-title"
+                  className="truncate font-display text-2xl font-bold italic tracking-tight"
+                >
+                  {restaurant.name}
+                </h2>
+                <p className="truncate text-xs text-white/85">
+                  {restaurant.cuisines.join(', ')} · {restaurant.address}
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
+                <span className="tabular-nums">{restaurant.rating.toFixed(1)}</span>
+                <Star className="h-3 w-3 fill-white" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-4 text-xs font-medium text-white/90">
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                {eta}–{eta + 5} min
+              </span>
+              {restaurant.offerTag ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-bold">
+                  <Tag className="h-3 w-3" aria-hidden="true" />
+                  {restaurant.offerTag}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Search & veg toggle inside menu */}
+        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search dishes in menu..."
+              className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-brand focus:bg-white"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setVegOnly((prev) => !prev)}
+            className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors ${
+              vegOnly
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            Veg Only
+          </button>
+        </div>
+
+        {/* Menu list */}
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {!restaurant.isOpen ? (
+            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+              Currently not accepting orders. Check back during opening hours.
+            </div>
+          ) : null}
+
+          <ul className="divide-y divide-slate-100">
+            {filteredMenu.map((item) => {
+              const qty = getItemQty(item.id);
+              return (
+                <li
+                  key={item.id}
+                  className="flex items-start justify-between gap-4 py-4 first:pt-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
+                          item.isVeg ? 'border-emerald-600' : 'border-rose-600'
+                        }`}
+                        aria-label={item.isVeg ? 'Vegetarian' : 'Non-vegetarian'}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            item.isVeg ? 'bg-emerald-600' : 'bg-rose-600'
+                          }`}
+                        />
+                      </span>
+                      {item.bestSeller ? (
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                          Bestseller
+                        </span>
+                      ) : null}
+                    </div>
+                    <h3 className="mt-1.5 text-sm font-bold text-slate-900">
+                      {item.name}
+                    </h3>
+                    <p className="mt-0.5 tabular-nums text-sm font-bold text-slate-800">
+                      {formatCurrency(item.price)}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                      {item.desc}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 flex-col items-center gap-2">
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        loading="lazy"
+                        className={`h-24 w-28 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200/80 ${
+                          item.isUnavailable || !restaurant.isOpen ? 'grayscale opacity-70' : ''
+                        }`}
+                      />
+                    ) : null}
+                    {!restaurant.isOpen || item.isUnavailable ? (
+                      <span className="inline-flex min-h-[34px] min-w-[88px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-400">
+                        {item.isUnavailable ? 'Paused' : 'Closed'}
+                      </span>
+                    ) : qty === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onAddItem(restaurant, item)}
+                        className="inline-flex min-h-[36px] min-w-[92px] items-center justify-center rounded-xl border border-brand/40 bg-brand-soft px-4 text-xs font-extrabold uppercase tracking-wide text-brand shadow-sm transition-colors hover:bg-brand hover:text-white"
+                      >
+                        Add +
+                      </button>
+                    ) : (
+                      <div className="inline-flex min-h-[36px] items-center rounded-xl bg-brand text-white shadow-sm">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(item.id, -1)}
+                          aria-label={`Remove one ${item.name}`}
+                          className="flex h-[36px] w-8 items-center justify-center hover:bg-brand-hover"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="min-w-[24px] text-center tabular-nums text-xs font-bold">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(item.id, 1)}
+                          aria-label={`Add one more ${item.name}`}
+                          className="flex h-[36px] w-8 items-center justify-center hover:bg-brand-hover"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Sticky cart CTA */}
+        {cartCount > 0 ? (
+          <div className="border-t border-slate-200 bg-white p-4">
+            <button
+              type="button"
+              onClick={onOpenCart}
+              className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover"
+            >
+              <span className="inline-flex items-center gap-2 tabular-nums">
+                <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                {cartCount} {cartCount === 1 ? 'item' : 'items'} · {formatCurrency(cartSubtotal)}
+              </span>
+              <span>View Cart →</span>
+            </button>
+          </div>
+        ) : null}
+      </SlideDrawer>
+    </BackdropOverlay>
+  );
+};
