@@ -60,3 +60,85 @@ export const calculateHaversineKm = (a, b) => {
     Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * sinLng * sinLng;
   return Number((R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))).toFixed(1));
 };
+
+export const ZONE_COORDS = Object.freeze({
+  'kolkata-saltlake': [22.5726, 88.4339],
+  'kolkata-newtown': [22.5798, 88.4596],
+  'kolkata-parkstreet': [22.5535, 88.3526],
+  'kolkata-ballygunge': [22.5236, 88.3666],
+  'kolkata-dumdum': [22.642, 88.4215],
+  'kolkata-howrah': [22.5839, 88.3426],
+});
+
+export const formatCoordsPair = (lat, lng) => {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '';
+  const latDir = lat >= 0 ? 'N' : 'S';
+  const lngDir = lng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(5)}° ${latDir}, ${Math.abs(lng).toFixed(5)}° ${lngDir}`;
+};
+
+export const findNearestZone = (lat, lng) => {
+  let best = { zoneId: 'kolkata-saltlake', distanceKm: Infinity };
+  Object.entries(ZONE_COORDS).forEach(([zoneId, coords]) => {
+    const distanceKm = calculateHaversineKm([lat, lng], coords);
+    if (distanceKm < best.distanceKm) {
+      best = { zoneId, distanceKm };
+    }
+  });
+  return best;
+};
+
+export const formatReverseGeocode = (payload, lat, lng) => {
+  const addr = payload?.address ?? {};
+  const area =
+    addr.neighbourhood ||
+    addr.suburb ||
+    addr.quarter ||
+    addr.city_district ||
+    addr.hamlet ||
+    addr.village ||
+    addr.road ||
+    '';
+  const city =
+    addr.city || addr.town || addr.municipality || addr.state_district || addr.county || '';
+  const state = addr.state || '';
+  const postcode = addr.postcode || '';
+
+  const parts = [area, city].filter(Boolean);
+  const label =
+    parts.length > 0
+      ? [...new Set(parts)].join(', ')
+      : state || formatCoordsPair(lat, lng);
+
+  const fullAddress =
+    payload?.display_name ||
+    [addr.road, area, city, state, postcode].filter(Boolean).join(', ') ||
+    formatCoordsPair(lat, lng);
+
+  return {
+    label,
+    fullAddress,
+    city: city || state,
+    state,
+    postcode,
+  };
+};
+
+export const reverseGeocodeCoords = async (lat, lng, timeoutMs = 6500) => {
+  const controller = new AbortController();
+  const timerId = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    return formatReverseGeocode(data, lat, lng);
+  } catch {
+    return formatReverseGeocode(null, lat, lng);
+  } finally {
+    window.clearTimeout(timerId);
+  }
+};

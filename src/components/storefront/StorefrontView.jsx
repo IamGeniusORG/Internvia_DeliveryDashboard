@@ -7,6 +7,8 @@ import {
   ChevronDown,
   ChevronRight,
   Heart,
+  Loader2,
+  LocateFixed,
   MapPin,
   Search,
   Share2,
@@ -47,6 +49,10 @@ export const StorefrontView = () => {
     zones,
     selectedZone,
     setSelectedZoneId,
+    liveLocation,
+    isLocatingGps,
+    detectLiveLocation,
+    clearLiveLocation,
     storefrontPreset,
     restaurants,
     favorites,
@@ -195,9 +201,19 @@ export const StorefrontView = () => {
                 onClick={() => setShowZoneMenu((prev) => !prev)}
                 className="flex min-h-[44px] items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 sm:text-sm"
               >
-                <MapPin className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                <span className="max-w-[100px] truncate sm:max-w-[130px]">
-                  {selectedZone.name.replace(', Kolkata', '')}
+                {isLocatingGps ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" aria-hidden="true" />
+                ) : liveLocation ? (
+                  <LocateFixed className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <MapPin className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                )}
+                <span className="max-w-[100px] truncate sm:max-w-[140px]">
+                  {isLocatingGps
+                    ? 'Locating…'
+                    : liveLocation
+                      ? liveLocation.label
+                      : selectedZone.name.replace(', Kolkata', '')}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
@@ -207,18 +223,52 @@ export const StorefrontView = () => {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 6 }}
-                    className="absolute left-0 top-full z-40 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                    className="absolute left-0 top-full z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
                   >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        detectLiveLocation();
+                        setShowZoneMenu(false);
+                      }}
+                      className="mb-1 flex min-h-[42px] w-full items-center gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 text-left text-xs font-bold text-brand transition-colors hover:bg-brand/15"
+                    >
+                      <LocateFixed className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">
+                          {liveLocation ? 'Refresh exact GPS' : 'Detect exact GPS location'}
+                        </p>
+                        {liveLocation ? (
+                          <p className="truncate text-[10px] font-medium text-brand/80">
+                            ±{liveLocation.accuracy}m · {liveLocation.label}
+                          </p>
+                        ) : null}
+                      </div>
+                    </button>
+                    {liveLocation ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearLiveLocation();
+                          setShowZoneMenu(false);
+                        }}
+                        className="mb-1 flex min-h-[32px] w-full items-center justify-center rounded-lg px-3 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                      >
+                        Switch back to manual zone
+                      </button>
+                    ) : null}
+                    <div className="my-1 border-t border-slate-100" />
                     {zones.map((zone) => (
                       <button
                         key={zone.id}
                         type="button"
                         onClick={() => {
                           setSelectedZoneId(zone.id);
+                          if (liveLocation) clearLiveLocation();
                           setShowZoneMenu(false);
                         }}
                         className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-left text-xs font-semibold ${
-                          zone.id === selectedZone.id
+                          !liveLocation && zone.id === selectedZone.id
                             ? 'bg-brand-soft text-brand'
                             : 'text-slate-700 hover:bg-slate-50'
                         }`}

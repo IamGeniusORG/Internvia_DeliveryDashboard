@@ -26,6 +26,7 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { RevealBlock } from '@/components/ui/MotionPrimitives';
 import { EASE_SMOOTH } from '@/utils/motion';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
+import { LocationTrigger } from '@/components/ui/LocationTrigger';
 
 const HERO_INTERVAL_MS = 3800;
 
@@ -141,7 +142,6 @@ export const LandingView = () => {
     orders,
     earningsSummary,
     isOnline,
-    selectedZone,
     openShareCard,
   } = useDashboard();
 
@@ -217,11 +217,8 @@ export const LandingView = () => {
         ))}
 
         {/* Floating top nav */}
-        <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-8">
-          <div className="flex items-center gap-2 text-xs font-medium text-white/90 sm:text-sm">
-            <MapPin className="h-4 w-4 text-brand" aria-hidden="true" />
-            <span className="truncate">{selectedZone.name}</span>
-          </div>
+        <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:px-8">
+          <LocationTrigger variant="hero" />
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"

@@ -25,12 +25,14 @@ import {
   CHEF_PAYOUT_STORAGE_KEY,
   DELIVERY_ZONES,
   FAVORITES_STORAGE_KEY,
+  LIVE_GPS_STORAGE_KEY,
   NEXT_STATUS_MAP,
   ORDER_STATUS,
   REALTIME_CHANNEL_NAME,
   STORAGE_VERSION,
 } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
+import { findNearestZone, reverseGeocodeCoords } from '@/utils/geo';
 import { createRealtimeBus } from '@/utils/realtime';
 import {
   clearDashboardState,
@@ -95,6 +97,24 @@ const loadChefWithdrawn = () => {
   }
 };
 
+const loadLiveLocation = () => {
+  try {
+    const raw = window.localStorage.getItem(LIVE_GPS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (
+      parsed &&
+      Number.isFinite(parsed.lat) &&
+      Number.isFinite(parsed.lng) &&
+      typeof parsed.label === 'string'
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 const EMPTY_CART = {
   restaurantId: null,
   restaurantName: '',
@@ -124,10 +144,28 @@ export const DashboardProvider = ({ children }) => {
   const [favorites, setFavorites] = useState(loadFavorites);
   const [chefMenuState, setChefMenuState] = useState(loadChefMenuState);
   const [chefWithdrawn, setChefWithdrawn] = useState(loadChefWithdrawn);
+  const [liveLocation, setLiveLocation] = useState(loadLiveLocation);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
   const [isShareOpen, setIsShareOpen] = useState(false);
 
   const openShareCard = useCallback(() => setIsShareOpen(true), []);
   const closeShareCard = useCallback(() => setIsShareOpen(false), []);
+
+  useEffect(() => {
+    try {
+      if (liveLocation) {
+        window.localStorage.setItem(
+          LIVE_GPS_STORAGE_KEY,
+          JSON.stringify(liveLocation)
+        );
+      } else {
+        window.localStorage.removeItem(LIVE_GPS_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors in restricted browsers
+    }
+  }, [liveLocation]);
 
   const timersRef = useRef(new Map());
   const busRef = useRef(null);
@@ -328,6 +366,77 @@ export const DashboardProvider = ({ children }) => {
       goingOnline ? 'success' : 'warning'
     );
   }, [isOnline, pushToast]);
+
+  const detectLiveLocation = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      const msg = 'Geolocation is not supported in this browser.';
+      setGpsError(msg);
+      pushToast('GPS unavailable', msg, 'warning');
+      return null;
+    }
+
+    setIsLocatingGps(true);
+    setGpsError('');
+
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const accuracy = Math.round(position.coords.accuracy || 0);
+          const nearest = findNearestZone(lat, lng);
+          const resolved = await reverseGeocodeCoords(lat, lng);
+
+          const nextLocation = {
+            lat,
+            lng,
+            accuracy,
+            label: resolved.label,
+            fullAddress: resolved.fullAddress,
+            city: resolved.city,
+            state: resolved.state,
+            postcode: resolved.postcode,
+            nearestZoneId: nearest.zoneId,
+            nearestZoneDistanceKm: nearest.distanceKm,
+            detectedAt: new Date().toISOString(),
+          };
+
+          setLiveLocation(nextLocation);
+          if (nearest.distanceKm <= 35) {
+            setSelectedZoneId(nearest.zoneId);
+          }
+          setIsLocatingGps(false);
+          pushToast(
+            'Exact GPS location locked',
+            `${nextLocation.label}${accuracy > 0 ? ` (±${accuracy}m)` : ''}`,
+            'success'
+          );
+          resolve(nextLocation);
+        },
+        (error) => {
+          let msg = 'Could not detect your location. Please try again.';
+          if (error?.code === 1) {
+            msg = 'Location permission denied. Enable it in browser settings.';
+          } else if (error?.code === 2) {
+            msg = 'GPS position unavailable right now.';
+          } else if (error?.code === 3) {
+            msg = 'GPS lookup timed out. Please retry.';
+          }
+          setGpsError(msg);
+          setIsLocatingGps(false);
+          pushToast('Location lookup failed', msg, 'warning');
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+      );
+    });
+  }, [pushToast]);
+
+  const clearLiveLocation = useCallback(() => {
+    setLiveLocation(null);
+    setGpsError('');
+    pushToast('Zone mode restored', 'Switched back to selected delivery zone.', 'info');
+  }, [pushToast]);
 
   const advanceOrderStatus = useCallback(
     (orderId) => {
@@ -712,6 +821,11 @@ export const DashboardProvider = ({ children }) => {
       favorites,
       restaurants,
       chefWithdrawn,
+      liveLocation,
+      isLocatingGps,
+      gpsError,
+      detectLiveLocation,
+      clearLiveLocation,
       isShareOpen,
       openShareCard,
       closeShareCard,
@@ -760,6 +874,11 @@ export const DashboardProvider = ({ children }) => {
       favorites,
       restaurants,
       chefWithdrawn,
+      liveLocation,
+      isLocatingGps,
+      gpsError,
+      detectLiveLocation,
+      clearLiveLocation,
       isShareOpen,
       openShareCard,
       closeShareCard,

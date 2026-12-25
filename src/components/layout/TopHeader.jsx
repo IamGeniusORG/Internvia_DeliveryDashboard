@@ -1,6 +1,7 @@
-import { MapPin, Radio, RotateCcw, Share2 } from 'lucide-react';
-import { APP_MODES, PARTNER_PROFILE } from '@/utils/constants';
+import { Radio, RotateCcw, Share2 } from 'lucide-react';
+import { APP_MODES } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
+import { LocationTrigger } from '@/components/ui/LocationTrigger';
 import { useDashboard } from '@/hooks/useDashboard';
 
 const ROLE_SWITCHER = [
@@ -72,10 +73,9 @@ export const TopHeader = () => {
           </nav>
 
           {/* Zone location pill + Live Browser Storage badge (desktop) */}
-          <span className="hidden items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-card px-3 py-1.5 text-[12px] font-semibold text-fp-text lg:inline-flex">
-            <MapPin className="h-3.5 w-3.5 text-fp-crimson" aria-hidden="true" />
-            <span>{PARTNER_PROFILE.zone.replace(' & ', ' · ')}</span>
-          </span>
+          <div className="hidden lg:inline-flex">
+            <LocationTrigger variant="cockpit" />
+          </div>
           <span
             title="Live cross-tab sync via browser localStorage + BroadcastChannel"
             className="hidden items-center gap-1.5 rounded-full border border-fp-emerald/35 bg-fp-emerald-tint px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-fp-on-emerald xl:inline-flex"
@@ -178,10 +178,7 @@ export const TopHeader = () => {
 
       {/* Mobile secondary bar: Zone + Online toggle (matches Stitch earnings/metrics mobile screens) */}
       <div className="flex items-center justify-between gap-2 border-t border-fp-hairline/70 px-4 py-2 md:hidden">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-fp-text">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-fp-crimson" aria-hidden="true" />
-          <span className="truncate">{PARTNER_PROFILE.zone.replace(' & ', ' · ')}</span>
-        </span>
+        <LocationTrigger variant="cockpit" />
 
         <button
           type="button"
