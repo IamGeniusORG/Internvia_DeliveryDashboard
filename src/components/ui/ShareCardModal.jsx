@@ -53,7 +53,7 @@ export const ShareCardModal = () => {
         `• Stack: ${PROJECT_META.stack.join(' · ')}`,
         `• Built by: ${PROJECT_META.author} (${PROJECT_META.handle}) — ${PROJECT_META.program}`,
         '',
-        `Live Demo: ${liveUrl}`,
+        `App Link: ${liveUrl}`,
         `GitHub Repo: ${PROJECT_META.repoUrl}`,
       ].join('\n'),
     [liveUrl]
@@ -298,7 +298,7 @@ export const ShareCardModal = () => {
               <div className="mt-3.5">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {isLocalHost ? 'Local App URL (auto-updates on Vercel)' : 'Live App URL'}
+                    {isLocalHost ? 'App Link' : 'Live App URL'}
                   </span>
                   {shareFeedback ? (
                     <span className="text-[11px] font-medium text-emerald-400">

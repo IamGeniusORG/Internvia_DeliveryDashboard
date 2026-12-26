@@ -90,9 +90,9 @@ export const EarningsChart = ({ dailyData, weeklyData }) => {
       </div>
 
       {/* Bar chart with horizontal dashed gridlines matching Stitch earnings screen */}
-      <div className="relative mt-6 flex gap-3">
+      <div className="relative mt-6 flex gap-2 sm:gap-3">
         <div
-          className="flex h-44 shrink-0 flex-col justify-between pb-6 text-right tabular-nums text-[11px] font-medium text-fp-muted"
+          className="flex h-44 shrink-0 flex-col justify-between pb-6 text-right tabular-nums text-[10px] font-medium text-fp-muted sm:text-[11px]"
           aria-hidden="true"
         >
           <span>{formatCurrency(maxPayout)}</span>
@@ -109,7 +109,7 @@ export const EarningsChart = ({ dailyData, weeklyData }) => {
           </div>
 
           <div
-            className="relative grid h-44 items-end gap-2 sm:gap-3"
+            className="relative grid h-44 items-end gap-1.5 sm:gap-3"
             style={{
               gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))`,
             }}
@@ -145,12 +145,12 @@ export const EarningsChart = ({ dailyData, weeklyData }) => {
                     />
                   </div>
                   <span
-                    className={`w-full truncate text-center text-[11px] font-semibold ${
+                    className={`w-full truncate text-center text-[10px] font-semibold sm:text-[11px] ${
                       isActive ? 'text-fp-text' : 'text-fp-muted'
                     }`}
                   >
                     {range === 'daily'
-                      ? item.label.split('–')[0]
+                      ? `${item.label.split('–')[0]}h`
                       : item.label === 'Today'
                         ? 'Today'
                         : item.label}

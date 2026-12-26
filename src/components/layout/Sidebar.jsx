@@ -19,7 +19,7 @@ export const Sidebar = ({ collapsed, onToggleCollapse }) => {
 
   return (
     <aside
-      className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:border-r md:border-fp-hairline md:bg-fp-lowest md:transition-[width] md:duration-200 ${
+      className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:self-start md:flex-col md:overflow-y-auto md:border-r md:border-fp-hairline md:bg-fp-lowest md:transition-[width] md:duration-200 ${
         collapsed ? 'md:w-[76px]' : 'md:w-[220px]'
       }`}
       aria-label="Primary sidebar"

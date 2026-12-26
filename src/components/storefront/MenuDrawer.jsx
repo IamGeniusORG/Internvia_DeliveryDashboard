@@ -56,7 +56,7 @@ export const MenuDrawer = ({
       onClose={onClose}
       className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm"
     >
-      <SlideDrawer className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+      <SlideDrawer className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl dark:bg-[#0B0D12] dark:text-slate-100">
         {/* Banner image header */}
         <div className="relative h-44 shrink-0 overflow-hidden bg-slate-900">
           <img
@@ -72,7 +72,7 @@ export const MenuDrawer = ({
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md hover:bg-white"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md hover:bg-white dark:bg-black/70 dark:text-white dark:ring-1 dark:ring-white/15 dark:hover:bg-black"
           >
             <X className="h-5 w-5" />
           </button>
@@ -110,7 +110,7 @@ export const MenuDrawer = ({
         </div>
 
         {/* Search & veg toggle inside menu */}
-        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-white/[0.08] dark:bg-[#13161F]">
           <div className="relative flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -121,7 +121,7 @@ export const MenuDrawer = ({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search dishes in menu..."
-              className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-brand focus:bg-white"
+              className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
             />
           </div>
           <button
@@ -129,8 +129,8 @@ export const MenuDrawer = ({
             onClick={() => setVegOnly((prev) => !prev)}
             className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors ${
               vegOnly
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-white text-slate-600'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-300'
             }`}
           >
             Veg Only
@@ -140,12 +140,12 @@ export const MenuDrawer = ({
         {/* Menu list */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {!restaurant.isOpen ? (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300">
               Currently not accepting orders. Check back during opening hours.
             </div>
           ) : null}
 
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {filteredMenu.map((item) => {
               const qty = getItemQty(item.id);
               return (
@@ -157,29 +157,29 @@ export const MenuDrawer = ({
                     <div className="flex items-center gap-2">
                       <span
                         className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
-                          item.isVeg ? 'border-emerald-600' : 'border-rose-600'
+                          item.isVeg ? 'border-emerald-600 dark:border-emerald-400' : 'border-rose-600 dark:border-rose-400'
                         }`}
                         aria-label={item.isVeg ? 'Vegetarian' : 'Non-vegetarian'}
                       >
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            item.isVeg ? 'bg-emerald-600' : 'bg-rose-600'
+                            item.isVeg ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-rose-600 dark:bg-rose-400'
                           }`}
                         />
                       </span>
                       {item.bestSeller ? (
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                           Bestseller
                         </span>
                       ) : null}
                     </div>
-                    <h3 className="mt-1.5 text-sm font-bold text-slate-900">
+                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
                       {item.name}
                     </h3>
-                    <p className="mt-0.5 tabular-nums text-sm font-bold text-slate-800">
+                    <p className="mt-0.5 tabular-nums text-sm font-bold text-slate-800 dark:text-slate-100">
                       {formatCurrency(item.price)}
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {item.desc}
                     </p>
                   </div>
@@ -190,20 +190,20 @@ export const MenuDrawer = ({
                         src={item.image}
                         alt={item.name}
                         loading="lazy"
-                        className={`h-24 w-28 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200/80 ${
+                        className={`h-24 w-28 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 ${
                           item.isUnavailable || !restaurant.isOpen ? 'grayscale opacity-70' : ''
                         }`}
                       />
                     ) : null}
                     {!restaurant.isOpen || item.isUnavailable ? (
-                      <span className="inline-flex min-h-[34px] min-w-[88px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-400">
+                      <span className="inline-flex min-h-[34px] min-w-[88px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-400 dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-500">
                         {item.isUnavailable ? 'Paused' : 'Closed'}
                       </span>
                     ) : qty === 0 ? (
                       <button
                         type="button"
                         onClick={() => onAddItem(restaurant, item)}
-                        className="inline-flex min-h-[36px] min-w-[92px] items-center justify-center rounded-xl border border-brand/40 bg-brand-soft px-4 text-xs font-extrabold uppercase tracking-wide text-brand shadow-sm transition-colors hover:bg-brand hover:text-white"
+                        className="inline-flex min-h-[36px] min-w-[92px] items-center justify-center rounded-xl border border-brand/40 bg-brand-soft px-4 text-xs font-extrabold uppercase tracking-wide text-brand shadow-sm transition-colors hover:bg-brand hover:text-white dark:border-brand/45 dark:bg-brand/15 dark:text-rose-300 dark:hover:bg-brand dark:hover:text-white"
                       >
                         Add +
                       </button>
@@ -239,7 +239,7 @@ export const MenuDrawer = ({
 
         {/* Sticky cart CTA */}
         {cartCount > 0 ? (
-          <div className="border-t border-slate-200 bg-white p-4">
+          <div className="border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
             <button
               type="button"
               onClick={onOpenCart}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Clock, LocateFixed, Maximize2, Route } from 'lucide-react';
+import { Clock, LocateFixed, Maximize2, Route, WifiOff } from 'lucide-react';
 import { ORDER_STATUS } from '@/utils/constants';
 import { formatDistance, formatDuration } from '@/utils/formatters';
 import {
@@ -56,6 +56,9 @@ export const RouteMap = ({ order, onExpand }) => {
   const [routeLine, setRouteLine] = useState(null);
   const [liveEtaMins, setLiveEtaMins] = useState(null);
   const [liveRoadKm, setLiveRoadKm] = useState(null);
+  const [offlineMap, setOfflineMap] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
 
   const meta = STATUS_META[order.status] ?? STATUS_META[ORDER_STATUS.PENDING];
   const isDelivered = order.status === ORDER_STATUS.DELIVERED;
@@ -89,9 +92,20 @@ export const RouteMap = ({ order, onExpand }) => {
     return () => controller.abort();
   }, [riderCoords, dropoff]);
 
+  useEffect(() => {
+    const onOffline = () => setOfflineMap(true);
+    const onOnline = () => setOfflineMap(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
   // Initialize Leaflet map with FREE OpenStreetMap tiles (zero API key!)
   useEffect(() => {
-    if (!mapContainerRef.current || mapInstanceRef.current) return undefined;
+    if (offlineMap || !mapContainerRef.current || mapInstanceRef.current) return undefined;
 
     const map = L.map(mapContainerRef.current, {
       center: pickup,
@@ -100,10 +114,16 @@ export const RouteMap = ({ order, onExpand }) => {
       attributionControl: true,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    let tileErrors = 0;
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
-    }).addTo(map);
+    });
+    tileLayer.on('tileerror', () => {
+      tileErrors += 1;
+      if (tileErrors >= 6) setOfflineMap(true);
+    });
+    tileLayer.addTo(map);
 
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
@@ -122,7 +142,7 @@ export const RouteMap = ({ order, onExpand }) => {
       layerGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [offlineMap]);
 
   // Draw live pickup, drop-off, real OSRM road route & rider beacon
   useEffect(() => {
@@ -220,13 +240,104 @@ export const RouteMap = ({ order, onExpand }) => {
     );
   };
 
+  const svgProgress = meta.progress;
+  const riderSvgX = 64 + (336 - 64) * svgProgress;
+  const riderSvgY = 148 - Math.sin(svgProgress * Math.PI) * 72 - (148 - 78) * svgProgress * 0.45;
+
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-t-[16px] border-b border-fp-hairline bg-[#0D1018]">
-      <div
-        ref={mapContainerRef}
-        className="fp-dark-osm h-72 w-full sm:h-80 lg:h-[360px]"
-        aria-label={`Live Kolkata map route for ${order.restaurantName}`}
-      />
+      {offlineMap ? (
+        <div
+          className="relative flex h-72 w-full flex-col justify-between bg-[radial-gradient(circle_at_70%_25%,rgba(226,55,68,0.14),transparent_55%),radial-gradient(circle_at_25%_75%,rgba(16,185,129,0.12),transparent_55%),#0D1018] p-4 sm:h-80 lg:h-[360px]"
+          aria-label={`Offline vector route preview for ${order.restaurantName}`}
+        >
+          <svg
+            viewBox="0 0 400 200"
+            className="h-full w-full"
+            role="img"
+            aria-label="Route from pickup restaurant to customer drop-off"
+          >
+            {/* Subtle dark grid lines */}
+            {[40, 80, 120, 160].map((y) => (
+              <line
+                key={`h-${y}`}
+                x1="0"
+                y1={y}
+                x2="400"
+                y2={y}
+                stroke="rgba(255,255,255,0.04)"
+                strokeWidth="1"
+              />
+            ))}
+            {[80, 160, 240, 320].map((x) => (
+              <line
+                key={`v-${x}`}
+                x1={x}
+                y1="0"
+                x2={x}
+                y2="200"
+                stroke="rgba(255,255,255,0.04)"
+                strokeWidth="1"
+              />
+            ))}
+            {/* Dashed curved route */}
+            <path
+              d="M 64 148 Q 200 28 336 116"
+              fill="none"
+              stroke="rgba(226,55,68,0.35)"
+              strokeWidth="4"
+              strokeDasharray="6 6"
+            />
+            <path
+              d="M 64 148 Q 200 28 336 116"
+              fill="none"
+              stroke="#10B981"
+              strokeWidth="4"
+              strokeLinecap="round"
+              pathLength="100"
+              strokeDasharray={`${Math.round(svgProgress * 100)} 100`}
+            />
+            {/* Pickup pin */}
+            <circle cx="64" cy="148" r="8" fill="#10B981" stroke="#0B0D12" strokeWidth="3" />
+            <text x="64" y="174" textAnchor="middle" fill="#9CA3AF" fontSize="11" fontWeight="600">
+              Pickup
+            </text>
+            {/* Drop-off pin */}
+            <circle cx="336" cy="116" r="8" fill="#E23744" stroke="#0B0D12" strokeWidth="3" />
+            <text x="336" y="142" textAnchor="middle" fill="#9CA3AF" fontSize="11" fontWeight="600">
+              Drop-off
+            </text>
+            {/* Rider pulsing beacon */}
+            {!isDelivered ? (
+              <circle
+                cx={riderSvgX}
+                cy={riderSvgY}
+                r="14"
+                fill="rgba(226,55,68,0.28)"
+                className="animate-pulse"
+              />
+            ) : null}
+            <circle
+              cx={riderSvgX}
+              cy={riderSvgY}
+              r="7"
+              fill="#FFFFFF"
+              stroke="#E23744"
+              strokeWidth="3"
+            />
+          </svg>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface/90 px-2.5 py-1 text-[10px] font-semibold text-fp-muted">
+            <WifiOff className="h-3 w-3 text-fp-amber" aria-hidden="true" />
+            Offline Vector Route
+          </span>
+        </div>
+      ) : (
+        <div
+          ref={mapContainerRef}
+          className="fp-dark-osm h-72 w-full sm:h-80 lg:h-[360px]"
+          aria-label={`Live Kolkata map route for ${order.restaurantName}`}
+        />
+      )}
 
       {/* Top overlay status + telemetry capsules */}
       <div className="pointer-events-none absolute inset-x-3.5 top-3.5 z-[400] flex flex-wrap items-center justify-between gap-2">

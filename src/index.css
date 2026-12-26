@@ -3,15 +3,94 @@
 @tailwind utilities;
 
 @layer base {
+  /* Light mode semantic tokens (activated when .dark is removed from <html>) */
+  :root {
+    --fp-surface: 244 246 250;        /* #F4F6FA */
+    --fp-lowest: 255 255 255;         /* #FFFFFF */
+    --fp-card: 255 255 255;           /* #FFFFFF */
+    --fp-high: 238 242 247;           /* #EEF2F7 */
+    --fp-outline: 148 163 184;        /* #94A3B8 */
+    --fp-hairline: 226 232 240;       /* #E2E8F0 */
+    --fp-text: 15 23 42;              /* #0F172A */
+    --fp-muted: 71 85 105;            /* #475569 */
+    --fp-crimson-tint: 254 242 242;   /* #FEF2F2 */
+    --fp-on-crimson-tint: 153 27 27;  /* #991B1B */
+    --fp-emerald-tint: 236 253 245;   /* #ECFDF5 */
+    --fp-on-emerald: 4 120 87;        /* #047857 */
+    --fp-amber-tint: 255 251 235;     /* #FFFBEB */
+    --fp-on-amber: 146 64 14;         /* #92400E */
+  }
+
+  /* Dark obsidian Stitch tokens (default) */
+  .dark {
+    --fp-surface: 11 13 18;           /* #0B0D12 */
+    --fp-lowest: 7 8 12;              /* #07080C */
+    --fp-card: 19 22 31;              /* #13161F */
+    --fp-high: 27 31 43;              /* #1B1F2B */
+    --fp-outline: 55 65 81;           /* #374151 */
+    --fp-hairline: 36 41 54;          /* #242936 */
+    --fp-text: 244 245 247;           /* #F4F5F7 */
+    --fp-muted: 156 163 175;          /* #9CA3AF */
+    --fp-crimson-tint: 35 18 23;      /* #231217 */
+    --fp-on-crimson-tint: 255 218 216;/* #FFDAD8 */
+    --fp-emerald-tint: 11 41 32;      /* #0B2920 */
+    --fp-on-emerald: 111 251 190;     /* #6FFBBE */
+    --fp-amber-tint: 43 30 8;         /* #2B1E08 */
+    --fp-on-amber: 255 221 184;       /* #FFDDB8 */
+  }
+
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    background-color: rgb(var(--fp-surface));
+    color: rgb(var(--fp-text));
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
+}
+
+/* Minimal semantic overrides for Leaflet light mode */
+:root:not(.dark) .fp-dark-osm .leaflet-tile-pane {
+  filter: none;
+}
+
+:root:not(.dark) .leaflet-container {
+  background: #e2e8f0 !important;
+}
+
+:root:not(.dark) .leaflet-control-zoom a {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+:root:not(.dark) .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: rgba(51, 65, 85, 0.8) !important;
+}
+
+:root:not(.dark) .leaflet-control-attribution a {
+  color: #0f172a !important;
+}
+
+:root:not(.dark) .leaflet-tooltip {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14) !important;
+}
+
+:root:not(.dark) .leaflet-tooltip-top::before {
+  border-top-color: #cbd5e1 !important;
+}
+
+/* Native select option styling for dark mode readability */
+.dark select option {
+  background-color: #13161f;
+  color: #f4f5f7;
 }
 
 @layer utilities {
@@ -146,4 +225,33 @@
 
 .leaflet-tooltip-top::before {
   border-top-color: #242936 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-live-dot,
+  .animate-toast-in,
+  .animate-pulse,
+  .animate-ping,
+  .text-luxury-shimmer {
+    animation: none !important;
+  }
+}
+
+/* Crisp 60fps circular View Transition ripple for Dark <-> Light mode switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }

@@ -1,5 +1,11 @@
 import { useMemo } from 'react';
-import { CheckCircle2, Lock, TrendingUp, Zap } from 'lucide-react';
+import {
+  CheckCircle2,
+  Lock,
+  TrendingDown,
+  TrendingUp,
+  Zap,
+} from 'lucide-react';
 import { INCENTIVE_TIERS, ORDER_STATUS } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
 import { useDashboard } from '@/hooks/useDashboard';
@@ -14,6 +20,9 @@ export const EarningsView = () => {
     () => orders.filter((order) => order.status === ORDER_STATUS.DELIVERED),
     [orders]
   );
+
+  const deltaPct = earningsSummary.deltaVsYesterdayPct;
+  const deltaPositive = deltaPct !== null && deltaPct >= 0;
 
   return (
     <div className="space-y-5">
@@ -31,29 +40,60 @@ export const EarningsView = () => {
               {formatCurrency(earningsSummary.totalPayout)}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-fp-emerald/30 bg-fp-emerald-tint px-3 py-1 tabular-nums text-[12px] font-semibold text-fp-on-emerald">
-            <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-            +18% vs yesterday
-          </span>
+          {deltaPct !== null ? (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 tabular-nums text-[12px] font-semibold ${
+                deltaPositive
+                  ? 'border-fp-emerald/30 bg-fp-emerald-tint text-fp-on-emerald'
+                  : 'border-fp-amber/35 bg-fp-amber-tint text-fp-on-amber'
+              }`}
+              title={`Compared with yesterday's ${formatCurrency(earningsSummary.yesterdayPayout)}`}
+            >
+              {deltaPositive ? (
+                <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {deltaPositive ? '+' : ''}
+              {deltaPct}% vs yesterday
+            </span>
+          ) : null}
         </div>
 
-        <div className="mt-5 grid grid-cols-3 divide-x divide-fp-crimson/20 border-t border-fp-crimson/20 pt-4">
-          <div className="pr-3">
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-fp-crimson/20 pt-4 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-fp-crimson/20">
+          <div className="min-w-0 sm:pr-3">
             <p className="text-[11px] font-medium text-fp-muted">Base Fare</p>
             <p className="mt-1 tabular-nums text-[16px] font-bold text-fp-text">
               {formatCurrency(earningsSummary.baseFare)}
             </p>
           </div>
-          <div className="px-3">
+          <div className="min-w-0 sm:px-3">
             <p className="text-[11px] font-medium text-fp-muted">Tips</p>
             <p className="mt-1 tabular-nums text-[16px] font-bold text-fp-emerald">
               {formatCurrency(earningsSummary.tips)}
             </p>
           </div>
-          <div className="pl-3">
+          <div className="min-w-0 sm:px-3">
             <p className="text-[11px] font-medium text-fp-muted">Incentives</p>
             <p className="mt-1 tabular-nums text-[16px] font-bold text-fp-text">
               {formatCurrency(earningsSummary.incentiveBonus)}
+            </p>
+          </div>
+          <div className="min-w-0 sm:pl-3">
+            <p className="text-[11px] font-medium text-fp-muted">
+              Cash / Digital
+            </p>
+            <p className="mt-1 truncate tabular-nums text-[14px] font-bold text-fp-text">
+              <span className="text-fp-amber">
+                {formatCurrency(earningsSummary.cashCollected)}
+              </span>
+              <span className="mx-1 text-fp-muted">/</span>
+              <span className="text-fp-emerald">
+                {formatCurrency(earningsSummary.digitalCollected)}
+              </span>
+            </p>
+            <p className="mt-0.5 tabular-nums text-[10px] text-fp-muted">
+              {earningsSummary.cashOrdersCount} cash · {earningsSummary.digitalOrdersCount} digital
             </p>
           </div>
         </div>

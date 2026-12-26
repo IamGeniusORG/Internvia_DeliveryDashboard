@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUp,
+  Bell,
   Bike,
   ChefHat,
   ChevronDown,
@@ -36,6 +37,7 @@ import { CartDrawer } from '@/components/storefront/CartDrawer';
 import { LiveOrderTracker } from '@/components/storefront/LiveOrderTracker';
 import { ProfileDrawer } from '@/components/storefront/ProfileDrawer';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { EASE_SMOOTH } from '@/utils/motion';
 
 const CATEGORY_TABS = [
@@ -70,6 +72,10 @@ export const StorefrontView = () => {
     loginUser,
     logoutUser,
     openShareCard,
+    kitchenOpen,
+    notifications,
+    unreadNotificationsCount,
+    markNotificationsRead,
   } = useDashboard();
 
   const [storeTab, setStoreTab] = useState(
@@ -96,6 +102,7 @@ export const StorefrontView = () => {
   const [activeRestaurantId, setActiveRestaurantId] = useState(null);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
+  const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const dishScrollRef = useRef(null);
@@ -182,29 +189,29 @@ export const StorefrontView = () => {
     (pureVeg ? 1 : 0);
 
   return (
-    <div id="top" className="min-h-screen w-full overflow-x-hidden bg-white text-slate-900">
+    <div id="top" className="theme-page min-h-screen w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
       {/* Sticky header */}
-      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap">
+      <header className="theme-header sticky top-0 z-30 border-b border-slate-100 bg-white/95 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B0D12]/90">
+        <div className="flex w-full flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-10 xl:px-14">
           <button
             type="button"
             onClick={() => setAppMode(APP_MODES.LANDING)}
-            className="shrink-0 font-display text-3xl font-bold lowercase italic tracking-tight text-slate-950 transition-colors hover:text-brand sm:text-4xl"
+            className="shrink-0 font-display text-3xl font-bold lowercase italic tracking-tight text-slate-950 transition-colors hover:text-brand dark:text-white dark:hover:text-brand sm:text-4xl"
           >
             crave<span className="ml-0.5 align-super text-base not-italic text-brand">✦</span>
           </button>
 
-          <div className="order-3 flex w-full min-w-0 items-center rounded-xl border border-slate-200 bg-white shadow-sm lg:order-2 lg:flex-1">
-            <div className="relative shrink-0 border-r border-slate-200">
+          <div className="order-3 flex w-full min-w-0 items-center rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/[0.08] dark:bg-[#13161F] lg:order-2 lg:flex-1">
+            <div className="relative shrink-0 border-r border-slate-200 dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setShowZoneMenu((prev) => !prev)}
-                className="flex min-h-[44px] items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 sm:text-sm"
+                className="flex min-h-[44px] items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 sm:text-sm"
               >
                 {isLocatingGps ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" aria-hidden="true" />
                 ) : liveLocation ? (
-                  <LocateFixed className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <LocateFixed className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 ) : (
                   <MapPin className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                 )}
@@ -213,7 +220,7 @@ export const StorefrontView = () => {
                     ? 'Locating…'
                     : liveLocation
                       ? liveLocation.label
-                      : selectedZone.name.replace(', Kolkata', '')}
+                      : 'Locate me'}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
@@ -223,7 +230,7 @@ export const StorefrontView = () => {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 6 }}
-                    className="absolute left-0 top-full z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                    className="absolute left-0 top-full z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/60"
                   >
                     <button
                       type="button"
@@ -231,7 +238,7 @@ export const StorefrontView = () => {
                         detectLiveLocation();
                         setShowZoneMenu(false);
                       }}
-                      className="mb-1 flex min-h-[42px] w-full items-center gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 text-left text-xs font-bold text-brand transition-colors hover:bg-brand/15"
+                      className="mb-1 flex min-h-[42px] w-full items-center gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 text-left text-xs font-bold text-brand transition-colors hover:bg-brand/15 dark:border-brand/35 dark:bg-brand/15 dark:text-rose-300"
                     >
                       <LocateFixed className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <div className="min-w-0 flex-1">
@@ -239,7 +246,7 @@ export const StorefrontView = () => {
                           {liveLocation ? 'Refresh exact GPS' : 'Detect exact GPS location'}
                         </p>
                         {liveLocation ? (
-                          <p className="truncate text-[10px] font-medium text-brand/80">
+                          <p className="truncate text-[10px] font-medium text-brand/80 dark:text-rose-200/80">
                             ±{liveLocation.accuracy}m · {liveLocation.label}
                           </p>
                         ) : null}
@@ -252,12 +259,12 @@ export const StorefrontView = () => {
                           clearLiveLocation();
                           setShowZoneMenu(false);
                         }}
-                        className="mb-1 flex min-h-[32px] w-full items-center justify-center rounded-lg px-3 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                        className="mb-1 flex min-h-[32px] w-full items-center justify-center rounded-lg px-3 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
                       >
                         Switch back to manual zone
                       </button>
                     ) : null}
-                    <div className="my-1 border-t border-slate-100" />
+                    <div className="my-1 border-t border-slate-100 dark:border-white/[0.08]" />
                     {zones.map((zone) => (
                       <button
                         key={zone.id}
@@ -269,8 +276,8 @@ export const StorefrontView = () => {
                         }}
                         className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-left text-xs font-semibold ${
                           !liveLocation && zone.id === selectedZone.id
-                            ? 'bg-brand-soft text-brand'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-brand-soft text-brand dark:bg-brand/15 dark:text-rose-300'
+                            : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/[0.06]'
                         }`}
                       >
                         <span>{zone.name}</span>
@@ -295,14 +302,14 @@ export const StorefrontView = () => {
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search for restaurant, cuisine or a dish"
                 aria-label="Search for restaurant, cuisine or a dish"
-                className="min-h-[44px] w-full bg-transparent pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="min-h-[44px] w-full bg-transparent pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="absolute right-2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -311,12 +318,82 @@ export const StorefrontView = () => {
           </div>
 
           <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
+            {/* Live Order Notification Inbox */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNotifMenu((prev) => !prev);
+                  if (unreadNotificationsCount > 0) markNotificationsRead();
+                }}
+                aria-label="Order notifications"
+                title="Live order updates"
+                className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold text-slate-700 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand dark:border-white/[0.08] dark:bg-[#171B26] dark:text-slate-200 dark:hover:border-brand/45 dark:hover:bg-brand/15 dark:hover:text-rose-300"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadNotificationsCount > 0 ? (
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 tabular-nums text-[10px] font-bold text-white">
+                    {unreadNotificationsCount}
+                  </span>
+                ) : null}
+              </button>
+              <AnimatePresence>
+                {showNotifMenu ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    className="fixed left-3 right-3 top-16 z-40 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/70 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+                  >
+                    <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 dark:border-white/[0.08]">
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        Live Order Updates
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNotifMenu(false);
+                          setAppMode(APP_MODES.PARTNER);
+                        }}
+                        className="text-[11px] font-bold text-brand hover:underline dark:text-rose-400"
+                      >
+                        Team Console →
+                      </button>
+                    </div>
+                    {notifications.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                        No updates yet. Place or move an order to see live alerts.
+                      </p>
+                    ) : (
+                      <ul className="max-h-72 space-y-1.5 overflow-y-auto">
+                        {notifications.slice(0, 8).map((n) => (
+                          <li
+                            key={n.id}
+                            className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-left dark:border-white/[0.06] dark:bg-[#1B1F2B]"
+                          >
+                            <p className="text-xs font-bold text-slate-900 dark:text-white">
+                              {n.title}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                              {n.message}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
+            <ThemeToggle variant="storefront" />
+
             <button
               type="button"
               onClick={openShareCard}
               aria-label="Share project card"
               title="Share project card"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand dark:border-white/[0.08] dark:bg-[#171B26] dark:text-slate-200 dark:hover:border-brand/45 dark:hover:bg-brand/15 dark:hover:text-rose-300"
             >
               <Share2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden xl:inline">Share</span>
@@ -326,7 +403,7 @@ export const StorefrontView = () => {
               type="button"
               onClick={() => setAppMode(APP_MODES.CHEF)}
               title="Open Chef Studio"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
             >
               <ChefHat className="h-4 w-4" aria-hidden="true" />
               <span className="hidden xl:inline">Chef</span>
@@ -335,7 +412,7 @@ export const StorefrontView = () => {
             <button
               type="button"
               onClick={() => setAppMode(APP_MODES.PARTNER)}
-              className="relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
+              className="relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand dark:border-white/[0.08] dark:bg-[#171B26] dark:text-slate-100 dark:hover:border-brand/45 dark:hover:bg-brand/15 dark:hover:text-rose-300"
             >
               <Bike className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Partner</span>
@@ -361,7 +438,7 @@ export const StorefrontView = () => {
               type="button"
               onClick={() => setShowProfileDrawer(true)}
               aria-label="Open customer profile"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1E2331]"
             >
               <User className="h-4 w-4 text-brand" aria-hidden="true" />
               <span className="hidden max-w-[70px] truncate sm:inline">
@@ -372,7 +449,24 @@ export const StorefrontView = () => {
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 pb-8 sm:px-6">
+      {/* Kitchen Closed Banner synced live from Chef Studio */}
+      {!kitchenOpen ? (
+        <div
+          role="alert"
+          className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-center text-xs font-bold text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200"
+        >
+          Kitchen is currently closed for tonight in Chef Studio — live checkout is paused.{' '}
+          <button
+            type="button"
+            onClick={() => setAppMode(APP_MODES.CHEF)}
+            className="ml-1 underline hover:text-amber-700 dark:hover:text-amber-100"
+          >
+            Reopen in Chef Studio →
+          </button>
+        </div>
+      ) : null}
+
+      <div className="w-full px-4 pb-8 sm:px-6 lg:px-10 xl:px-14">
         <nav
           className="mt-4 flex items-center gap-1.5 text-xs text-slate-400"
           aria-label="Breadcrumb"
@@ -387,12 +481,12 @@ export const StorefrontView = () => {
           <span>/</span>
           <span>India</span>
           <span>/</span>
-          <span className="text-slate-600">{selectedZone.name}</span>
+          <span className="text-slate-600 dark:text-slate-300">{selectedZone.name}</span>
         </nav>
 
         {/* Animated Category Tabs with sliding underline */}
         <div
-          className="no-scrollbar mt-4 flex items-center gap-6 overflow-x-auto border-b border-slate-200 sm:gap-10"
+          className="no-scrollbar mt-4 flex items-center gap-6 overflow-x-auto border-b border-slate-200 dark:border-white/[0.08] sm:gap-10"
           role="tablist"
           aria-label="Dining mode"
         >
@@ -406,14 +500,16 @@ export const StorefrontView = () => {
                 aria-selected={isActive}
                 onClick={() => setStoreTab(id)}
                 className={`relative flex shrink-0 items-center gap-3 pb-4 pt-2 text-sm font-semibold transition-colors sm:text-lg ${
-                  isActive ? 'text-brand' : 'text-slate-500 hover:text-slate-800'
+                  isActive
+                    ? 'text-brand dark:text-rose-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
                 <span
                   className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors sm:h-14 sm:w-14 ${
                     isActive
-                      ? 'bg-amber-50 text-brand ring-1 ring-amber-200'
-                      : 'bg-slate-100 text-slate-400'
+                      ? 'bg-amber-50 text-brand ring-1 ring-amber-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/35'
+                      : 'bg-slate-100 text-slate-400 dark:bg-[#171B26] dark:text-slate-400'
                   }`}
                 >
                   <Icon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
@@ -438,8 +534,8 @@ export const StorefrontView = () => {
             onClick={() => setShowFilterModal(true)}
             className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
               activeFilterCount > 0
-                ? 'border-brand bg-brand-soft text-brand'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -456,8 +552,8 @@ export const StorefrontView = () => {
             onClick={() => setPureVeg((prev) => !prev)}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
               pureVeg
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
             }`}
           >
             Pure Veg
@@ -469,8 +565,8 @@ export const StorefrontView = () => {
               onClick={() => setShowCuisineMenu((prev) => !prev)}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
                 cuisine !== 'All'
-                  ? 'border-brand bg-brand-soft text-brand'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
               }`}
             >
               <span>{cuisine === 'All' ? 'Cuisines' : cuisine}</span>
@@ -482,7 +578,7 @@ export const StorefrontView = () => {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4 }}
-                  className="absolute left-0 top-full z-40 mt-2 max-h-64 w-48 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                  className="absolute left-0 top-full z-40 mt-2 max-h-64 w-48 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/60"
                 >
                   {['All', ...ALL_CUISINES].map((item) => (
                     <button
@@ -494,8 +590,8 @@ export const StorefrontView = () => {
                       }}
                       className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-xs font-semibold ${
                         cuisine === item
-                          ? 'bg-brand-soft text-brand'
-                          : 'text-slate-700 hover:bg-slate-50'
+                          ? 'bg-brand-soft text-brand dark:bg-brand/15 dark:text-rose-300'
+                          : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/[0.06]'
                       }`}
                     >
                       {item}
@@ -511,8 +607,8 @@ export const StorefrontView = () => {
             onClick={() => setOffersOnly((prev) => !prev)}
             className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
               offersOnly
-                ? 'border-blue-300 bg-blue-50 text-blue-700'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
             }`}
           >
             Offers
@@ -522,7 +618,7 @@ export const StorefrontView = () => {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-brand hover:bg-brand-soft"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-brand hover:bg-brand-soft dark:text-rose-400 dark:hover:bg-brand/15"
             >
               <X className="h-3.5 w-3.5" />
               Clear all
@@ -556,9 +652,9 @@ export const StorefrontView = () => {
       </div>
 
       {/* Inspiration strip */}
-      <section className="bg-slate-50/90 py-8">
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+      <section className="bg-slate-50/90 py-8 dark:border-y dark:border-white/[0.05] dark:bg-[#0E1118]">
+        <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
             <span className="mr-1.5 text-brand" aria-hidden="true">✦</span>
             Inspiration for your first order
           </h2>
@@ -581,10 +677,10 @@ export const StorefrontView = () => {
                     className="group flex shrink-0 flex-col items-center gap-2.5 focus-visible:outline-none"
                   >
                     <span
-                      className={`h-24 w-24 overflow-hidden rounded-full bg-white shadow-sm ring-2 transition-all sm:h-32 sm:w-32 ${
+                      className={`h-24 w-24 overflow-hidden rounded-full bg-white shadow-sm ring-2 transition-all dark:bg-[#13161F] dark:shadow-black/40 sm:h-32 sm:w-32 ${
                         isSelected
-                          ? 'ring-brand ring-offset-2'
-                          : 'ring-transparent group-hover:ring-brand/40'
+                          ? 'ring-brand ring-offset-2 dark:ring-offset-[#0E1118]'
+                          : 'ring-transparent group-hover:ring-brand/40 dark:ring-white/10'
                       }`}
                     >
                       <img
@@ -595,7 +691,9 @@ export const StorefrontView = () => {
                     </span>
                     <span
                       className={`text-sm font-medium sm:text-base ${
-                        isSelected ? 'font-bold text-brand' : 'text-slate-700'
+                        isSelected
+                          ? 'font-bold text-brand dark:text-rose-400'
+                          : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {dish.label}
@@ -608,7 +706,7 @@ export const StorefrontView = () => {
               type="button"
               onClick={() => scrollStrip(dishScrollRef)}
               aria-label="Scroll dishes right"
-              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 md:flex"
+              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -617,9 +715,9 @@ export const StorefrontView = () => {
       </section>
 
       {/* Top brands strip */}
-      <section className="bg-white py-9">
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+      <section className="bg-white py-9 dark:bg-[#0B0D12]">
+        <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
             <span className="mr-1.5 text-amber-500" aria-hidden="true">◈</span>
             Top brands for you
           </h2>
@@ -640,14 +738,14 @@ export const StorefrontView = () => {
                     className="group flex shrink-0 flex-col items-center gap-2 focus-visible:outline-none"
                   >
                     <span
-                      className={`flex h-24 w-24 items-center justify-center rounded-full text-2xl font-black shadow-md ring-1 ring-slate-200 sm:h-28 sm:w-28 ${brand.bg}`}
+                      className={`flex h-24 w-24 items-center justify-center rounded-full text-2xl font-black shadow-md ring-1 ring-slate-200 dark:shadow-black/50 dark:ring-white/15 sm:h-28 sm:w-28 ${brand.bg}`}
                     >
                       {brand.monogram}
                     </span>
-                    <span className="text-sm font-semibold text-slate-800">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                       {brand.name}
                     </span>
-                    <span className="tabular-nums text-xs text-slate-500">
+                    <span className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
                       {eta} min
                     </span>
                   </motion.button>
@@ -658,7 +756,7 @@ export const StorefrontView = () => {
               type="button"
               onClick={() => scrollStrip(brandScrollRef)}
               aria-label="Scroll brands right"
-              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 md:flex"
+              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -666,25 +764,25 @@ export const StorefrontView = () => {
         </div>
       </section>
 
-      {/* Main 3-column Restaurants Grid */}
-      <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+      {/* Main Restaurants Grid */}
+      <main className="w-full px-4 pb-16 sm:px-6 lg:px-10 xl:px-14">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
             <span className="italic text-brand">{storeTab}</span> in{' '}
             {selectedZone.name.replace(', Kolkata', '')}
           </h2>
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             <span className="tabular-nums font-bold">{visibleRestaurants.length}</span>{' '}
             restaurants found
           </p>
         </div>
 
         {visibleRestaurants.length === 0 ? (
-          <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-6 py-16 text-center">
-            <p className="text-base font-bold text-slate-900">
+          <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-6 py-16 text-center dark:border-white/15 dark:bg-[#13161F]">
+            <p className="text-base font-bold text-slate-900 dark:text-white">
               No matching restaurants
             </p>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Try clearing your search or switching cuisines to see all live
               kitchens.
             </p>
@@ -699,7 +797,7 @@ export const StorefrontView = () => {
         ) : (
           <motion.div
             layout
-            className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+            className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
           >
             {visibleRestaurants.map((restaurant, idx) => {
               const eta = Math.max(12, restaurant.baseEtaMins + selectedZone.etaOffset);
@@ -725,11 +823,11 @@ export const StorefrontView = () => {
                       setActiveRestaurantId(restaurant.id);
                     }
                   }}
-                  className={`group cursor-pointer overflow-hidden rounded-2xl border border-transparent bg-white p-2.5 transition-shadow hover:border-slate-200 hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                  className={`group cursor-pointer overflow-hidden rounded-2xl border border-transparent bg-white p-2.5 transition-shadow hover:border-slate-200 hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-white/[0.06] dark:bg-[#13161F] dark:hover:border-white/15 dark:hover:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.75)] ${
                     !restaurant.isOpen ? 'opacity-80' : ''
                   }`}
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-slate-100">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-slate-100 dark:bg-[#1B1F2B]">
                     <img
                       src={restaurant.image}
                       alt={restaurant.name}
@@ -739,7 +837,7 @@ export const StorefrontView = () => {
                       }`}
                     />
                     {restaurant.isPromoted ? (
-                      <span className="absolute left-3 top-3 rounded bg-black/50 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                      <span className="absolute left-3 top-3 rounded bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
                         Promoted
                       </span>
                     ) : null}
@@ -750,10 +848,10 @@ export const StorefrontView = () => {
                         toggleFavorite(restaurant.id);
                       }}
                       aria-label={isFav ? `Remove ${restaurant.name} from favorites` : `Save ${restaurant.name} to favorites`}
-                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-transform hover:scale-110"
+                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-transform hover:scale-110 dark:bg-black/65 dark:text-slate-100 dark:ring-1 dark:ring-white/15"
                     >
                       <Heart
-                        className={`h-4 w-4 ${isFav ? 'fill-brand text-brand' : 'text-slate-600'}`}
+                        className={`h-4 w-4 ${isFav ? 'fill-brand text-brand' : 'text-slate-600 dark:text-slate-200'}`}
                       />
                     </button>
                     {restaurant.offerTag ? (
@@ -764,7 +862,7 @@ export const StorefrontView = () => {
                   </div>
 
                   <div className="mt-3 flex items-start justify-between gap-2 px-1">
-                    <h3 className="truncate font-display text-lg font-bold tracking-tight text-slate-900">
+                    <h3 className="truncate font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                       {restaurant.name}
                     </h3>
                     <span
@@ -779,7 +877,7 @@ export const StorefrontView = () => {
                     </span>
                   </div>
 
-                  <div className="mt-1 flex items-center justify-between gap-3 px-1 text-xs text-slate-500">
+                  <div className="mt-1 flex items-center justify-between gap-3 px-1 text-xs text-slate-500 dark:text-slate-400">
                     <span className="truncate">
                       {restaurant.cuisines.join(', ')}
                     </span>
@@ -790,16 +888,16 @@ export const StorefrontView = () => {
 
                   <div className="mt-1.5 flex items-center justify-between px-1 text-xs">
                     {restaurant.isOpen ? (
-                      <span className="tabular-nums font-semibold text-slate-700">
+                      <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
                         {eta}–{eta + 5} min
                       </span>
                     ) : (
-                      <span className="font-semibold text-rose-600">
+                      <span className="font-semibold text-rose-600 dark:text-rose-400">
                         Currently not accepting orders
                       </span>
                     )}
                     {restaurant.isPureVeg ? (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/25">
                         PURE VEG
                       </span>
                     ) : null}
@@ -888,6 +986,7 @@ export const StorefrontView = () => {
             cart={cart}
             user={user}
             selectedZone={selectedZone}
+            kitchenOpen={kitchenOpen}
             onUpdateQty={updateCartItemQty}
             onClearCart={clearCart}
             onPlaceOrder={placeCustomerOrder}
@@ -904,6 +1003,7 @@ export const StorefrontView = () => {
             restaurants={restaurants}
             trackedOrders={trackedOrders}
             selectedZone={selectedZone}
+            liveLocation={liveLocation}
             onSelectRestaurant={(rest) => setActiveRestaurantId(rest.id)}
             onToggleFavorite={toggleFavorite}
             onSwitchMode={setAppMode}

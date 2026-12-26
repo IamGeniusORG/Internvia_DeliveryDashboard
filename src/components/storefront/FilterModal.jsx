@@ -23,11 +23,11 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
       onClose={onClose}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <PopModal className="w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      <PopModal className="w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-2xl dark:border dark:border-white/10 dark:bg-[#13161F] dark:text-slate-100 sm:rounded-3xl">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-white/[0.08]">
           <h2
             id="filter-modal-title"
-            className="text-xl font-bold text-slate-900"
+            className="text-xl font-bold text-slate-900 dark:text-white"
           >
             Filters
           </h2>
@@ -35,7 +35,7 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
             type="button"
             onClick={onClose}
             aria-label="Close filters"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -43,14 +43,14 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
 
         <div className="mt-5 space-y-6">
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Sort by
             </h3>
             <div className="mt-2.5 grid grid-cols-1 gap-2">
               {SORT_OPTIONS.map((option) => (
                 <label
                   key={option.id}
-                  className="flex min-h-[42px] cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                  className="flex min-h-[42px] cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3.5 text-sm font-medium text-slate-800 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-100 dark:hover:bg-[#232838]"
                 >
                   <input
                     type="radio"
@@ -66,7 +66,7 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
           </div>
 
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Minimum Rating
             </h3>
             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -77,8 +77,8 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
                   onClick={() => setMinRating(value)}
                   className={`min-h-[40px] rounded-xl border px-4 text-xs font-bold transition-colors ${
                     minRating === value
-                      ? 'border-brand bg-brand-soft text-brand'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-300 dark:hover:bg-[#232838]'
                   }`}
                 >
                   {value === 0 ? 'Any' : `${value.toFixed(1)}+ ★`}
@@ -88,7 +88,7 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold text-slate-700">
+            <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={offersOnly}
@@ -97,7 +97,7 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
               />
               <span>Offers only</span>
             </label>
-            <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold text-slate-700">
+            <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={pureVeg}
@@ -109,14 +109,14 @@ export const FilterModal = ({ initial, onClose, onApply, onClear }) => {
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+        <div className="mt-6 flex items-center justify-end gap-3 border-t border-slate-100 pt-4 dark:border-white/[0.08]">
           <button
             type="button"
             onClick={() => {
               onClear();
               onClose();
             }}
-            className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+            className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
           >
             Clear all
           </button>

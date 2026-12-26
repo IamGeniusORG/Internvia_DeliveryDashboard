@@ -1,25 +1,48 @@
+import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   CheckCircle2,
   Clock,
-  Flame,
   Gauge,
-  Smile,
+  RotateCcw,
   Star,
   Zap,
 } from 'lucide-react';
 import { formatDuration, formatRating } from '@/utils/formatters';
+import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { useDashboard } from '@/hooks/useDashboard';
 import { ProgressRing } from '@/components/metrics/ProgressRing';
 
-const FEEDBACK_CHIPS = [
-  { id: 'fast', label: 'Fast delivery · 5.0', Icon: Zap, tone: 'text-fp-emerald' },
-  { id: 'polite', label: 'Polite rider · 5.0', Icon: Smile, tone: 'text-fp-amber' },
-  { id: 'fresh', label: 'Hot & fresh · 4.9', Icon: Flame, tone: 'text-fp-crimson' },
-];
+const TONE_CLASS = {
+  amber: 'text-fp-amber',
+  emerald: 'text-fp-emerald',
+  crimson: 'text-fp-crimson',
+};
+
+const formatShiftDuration = (shiftStartedAt, nowMs) => {
+  if (!shiftStartedAt) return null;
+  const startMs = new Date(shiftStartedAt).getTime();
+  if (!Number.isFinite(startMs)) return null;
+  const totalMins = Math.max(1, Math.floor((nowMs - startMs) / 60000));
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hrs > 0 ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins}m`;
+};
 
 export const MetricsView = () => {
-  const { metrics, earningsSummary } = useDashboard();
+  const { metrics, earningsSummary, shiftStartedAt, isOnline, resetDemoData } =
+    useDashboard();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const resetConfirm = useConfirmTap(resetDemoData, 3000);
+
+  useEffect(() => {
+    if (!shiftStartedAt) return undefined;
+    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, [shiftStartedAt]);
+
+  const shiftDurationText = formatShiftDuration(shiftStartedAt, nowMs);
 
   const kpiCards = [
     {
@@ -91,6 +114,8 @@ export const MetricsView = () => {
         ? 'Gold Partner'
         : 'Active Partner';
 
+  const feedbackChips = metrics.feedbackSummary ?? [];
+
   return (
     <div className="space-y-5">
       {/* Stitch Hero Daily Shift Target Card */}
@@ -109,11 +134,23 @@ export const MetricsView = () => {
           label={`${metrics.targetProgressPct}%`}
         />
 
-        <div className="min-w-0 text-center sm:text-left">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-fp-amber/35 bg-fp-amber-tint px-3 py-1 text-[12px] font-semibold text-fp-on-amber">
-            <Award className="h-3.5 w-3.5 text-fp-amber" aria-hidden="true" />
-            {badgeTitle}
-          </span>
+        <div className="min-w-0 flex-1 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-fp-amber/35 bg-fp-amber-tint px-3 py-1 text-[12px] font-semibold text-fp-on-amber">
+              <Award className="h-3.5 w-3.5 text-fp-amber" aria-hidden="true" />
+              {badgeTitle}
+            </span>
+            {shiftDurationText ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 py-1 tabular-nums text-[12px] font-medium text-fp-muted">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isOnline ? 'animate-live-dot bg-fp-emerald' : 'bg-fp-crimson'
+                  }`}
+                />
+                {shiftDurationText} {isOnline ? 'online' : 'logged'}
+              </span>
+            ) : null}
+          </div>
           <h2 className="mt-2.5 text-[22px] font-bold tracking-tight text-fp-text">
             Daily Shift Target
           </h2>
@@ -175,27 +212,64 @@ export const MetricsView = () => {
         })}
       </section>
 
-      {/* Stitch Recent Customer Feedback horizontal chip strip */}
+      {/* Live derived shift feedback summary chips */}
       <section className="space-y-3" aria-label="Recent customer feedback">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[16px] font-bold text-fp-text">
-            Recent Customer Feedback
+            Live Shift Highlights
           </h2>
-          <span className="text-[12px] font-medium text-fp-muted">This week</span>
+          <span className="text-[12px] font-medium text-fp-muted">
+            Derived from today&apos;s trips
+          </span>
         </div>
 
         <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-          {FEEDBACK_CHIPS.map(({ id, label, Icon, tone }) => (
+          {feedbackChips.map(({ id, label, tone }) => (
             <div
               key={id}
               className="inline-flex shrink-0 items-center gap-2 rounded-full border border-fp-hairline bg-fp-card px-4 py-2 text-[12px] font-semibold text-fp-text"
             >
-              <Icon className={`h-3.5 w-3.5 ${tone}`} aria-hidden="true" />
+              <Zap
+                className={`h-3.5 w-3.5 ${TONE_CLASS[tone] ?? 'text-fp-amber'}`}
+                aria-hidden="true"
+              />
               <span className="tabular-nums">{label}</span>
-              <Star className="h-3 w-3 text-fp-amber" aria-hidden="true" />
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Guarded Shift Reset utility */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-fp-hairline bg-fp-card/60 px-4 py-3.5">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-fp-text">
+            Shift Controls
+          </p>
+          <p className="text-[12px] text-fp-muted">
+            Reset today&apos;s active orders, payouts, and metrics to start a fresh shift.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={resetConfirm.trigger}
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[12px] border px-4 text-[12px] font-semibold transition-colors ${
+            resetConfirm.armed
+              ? 'border-fp-amber bg-fp-amber-tint text-fp-on-amber'
+              : 'border-fp-hairline bg-fp-high text-fp-text hover:border-fp-crimson/45 hover:text-fp-crimson dark:hover:text-white'
+          }`}
+        >
+          {resetConfirm.armed ? (
+            <>
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <span>Tap again to Reset</span>
+            </>
+          ) : (
+            <>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>Reset Shift</span>
+            </>
+          )}
+        </button>
       </section>
     </div>
   );

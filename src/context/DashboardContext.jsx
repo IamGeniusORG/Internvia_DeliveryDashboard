@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { DashboardContext } from '@/context/context';
 import { createSeedState } from '@/data/mockData';
 import { RESTAURANTS } from '@/data/restaurants';
@@ -33,6 +34,20 @@ import {
 } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
 import { findNearestZone, reverseGeocodeCoords } from '@/utils/geo';
+import {
+  canAdvanceOrder,
+  canEditOrderContact,
+  canExecuteMove,
+  canSkipOrder,
+  getRiderById,
+  isCashPayment,
+  mergeOrderDiffs,
+  ORDER_STAGES,
+  PAYMENT_METHODS,
+  PAYMENT_STATUS,
+  runOptimisticAction,
+  STAGE_LABELS,
+} from '@/shared/orderWorkflow';
 import { createRealtimeBus } from '@/utils/realtime';
 import {
   clearDashboardState,
@@ -147,7 +162,92 @@ export const DashboardProvider = ({ children }) => {
   const [liveLocation, setLiveLocation] = useState(loadLiveLocation);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState('');
+  const [theme, setTheme] = useState('dark');
   const [isShareOpen, setIsShareOpen] = useState(false);
+
+  const toggleTheme = useCallback(
+    (originEvent) => {
+      const nextTheme = theme === 'dark' ? 'light' : 'dark';
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+      const applyDomTheme = () => {
+        const root = document.documentElement;
+        root.classList.toggle('dark', nextTheme === 'dark');
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', nextTheme === 'dark' ? '#0B0D12' : '#F4F6FA');
+        }
+        setTheme(nextTheme);
+      };
+
+      // Use native View Transitions API for a silky circular ripple reveal from the clicked button
+      if (
+        typeof document !== 'undefined' &&
+        typeof document.startViewTransition === 'function' &&
+        !prefersReduced
+      ) {
+        let x = window.innerWidth / 2;
+        let y = window.innerHeight / 2;
+        if (originEvent?.currentTarget?.getBoundingClientRect) {
+          const rect = originEvent.currentTarget.getBoundingClientRect();
+          x = rect.left + rect.width / 2;
+          y = rect.top + rect.height / 2;
+        } else if (
+          Number.isFinite(originEvent?.clientX) &&
+          Number.isFinite(originEvent?.clientY)
+        ) {
+          x = originEvent.clientX;
+          y = originEvent.clientY;
+        }
+
+        const endRadius = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y)
+        );
+
+        const transition = document.startViewTransition(() => {
+          flushSync(() => {
+            applyDomTheme();
+          });
+        });
+
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 520,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {
+            // Safe ignore if transition aborted
+          });
+        return;
+      }
+
+      applyDomTheme();
+    },
+    [theme]
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0B0D12' : '#F4F6FA');
+    }
+  }, [theme]);
 
   const openShareCard = useCallback(() => setIsShareOpen(true), []);
   const closeShareCard = useCallback(() => setIsShareOpen(false), []);
@@ -173,11 +273,18 @@ export const DashboardProvider = ({ children }) => {
 
   const {
     isOnline,
+    kitchenOpen = true,
+    activeStaffRole = 'delivery',
+    activeRiderId = 'rider-tanmay',
+    shiftStartedAt,
     orders,
     rejectedCount,
     dailyTargetOrders,
     weeklyEarnings,
+    notifications = [],
   } = state;
+
+  const prevOrdersRef = useRef(orders);
 
   const selectedZone = useMemo(
     () =>
@@ -191,19 +298,36 @@ export const DashboardProvider = ({ children }) => {
     const payload = {
       version: STORAGE_VERSION,
       isOnline,
+      kitchenOpen,
+      activeStaffRole,
+      activeRiderId,
+      shiftStartedAt,
       orders,
       rejectedCount,
       dailyTargetOrders,
       weeklyEarnings,
+      notifications,
     };
     saveDashboardState(payload);
 
     if (suppressBroadcastRef.current) {
       suppressBroadcastRef.current = false;
+      prevOrdersRef.current = orders;
       return;
     }
     busRef.current?.post({ type: 'SYNC_STORAGE', payload });
-  }, [isOnline, orders, rejectedCount, dailyTargetOrders, weeklyEarnings]);
+  }, [
+    isOnline,
+    kitchenOpen,
+    activeStaffRole,
+    activeRiderId,
+    shiftStartedAt,
+    orders,
+    rejectedCount,
+    dailyTargetOrders,
+    weeklyEarnings,
+    notifications,
+  ]);
 
   useEffect(() => {
     saveCartState(cart);
@@ -355,9 +479,147 @@ export const DashboardProvider = ({ children }) => {
     };
   }, []);
 
+  const toggleKitchenOpen = useCallback(() => {
+    const nextOpen = !kitchenOpen;
+    dispatch({ type: ACTION_TYPES.TOGGLE_KITCHEN_OPEN });
+    pushToast(
+      nextOpen ? 'Kitchen is now Open' : 'Kitchen Closed for tonight',
+      nextOpen
+        ? 'Customers in crave can place live orders again.'
+        : 'New checkouts are paused across crave until reopened.',
+      nextOpen ? 'success' : 'warning'
+    );
+  }, [kitchenOpen, pushToast]);
+
+  const setActiveStaffRole = useCallback((roleId) => {
+    dispatch({ type: ACTION_TYPES.SET_STAFF_ROLE, payload: roleId });
+  }, []);
+
+  const setActiveRiderId = useCallback((riderId) => {
+    dispatch({ type: ACTION_TYPES.SET_ACTIVE_RIDER, payload: riderId });
+  }, []);
+
+  const markNotificationsRead = useCallback(() => {
+    dispatch({ type: ACTION_TYPES.MARK_NOTIFICATIONS_READ });
+  }, []);
+
+  // Diff-based notification detector (emits inbox alerts whenever orders move)
+  useEffect(() => {
+    const prev = prevOrdersRef.current;
+    if (prev !== orders) {
+      const diffs = mergeOrderDiffs(prev, orders);
+      prevOrdersRef.current = orders;
+      if (diffs.length > 0) {
+        dispatch({ type: ACTION_TYPES.PUSH_NOTIFICATIONS, payload: diffs });
+      }
+    }
+  }, [orders]);
+
+  const executeWorkflowMove = useCallback(
+    (orderId, targetStage, { riderId = null } = {}) => {
+      const order = orders.find((item) => item.id === orderId);
+      const check = canExecuteMove(order, targetStage, activeStaffRole, activeRiderId, riderId);
+      if (!check.allowed) {
+        pushToast('Action blocked', check.reason, 'warning');
+        return { ok: false, reason: check.reason };
+      }
+
+      dispatch({
+        type: ACTION_TYPES.EXECUTE_WORKFLOW_MOVE,
+        payload: {
+          orderId,
+          targetStage,
+          role: activeStaffRole,
+          actorId: activeRiderId,
+          riderId,
+          nowIso: new Date().toISOString(),
+        },
+      });
+
+      const rider = riderId ? getRiderById(riderId) : null;
+      const stageLabel = STAGE_LABELS[targetStage] ?? targetStage;
+      if (targetStage === ORDER_STAGES.ASSIGNED && rider) {
+        pushToast(
+          `Assigned to ${rider.name}`,
+          `${order.id} dispatched · least-busy queue updated.`,
+          'info'
+        );
+      } else if (targetStage === ORDER_STAGES.DELIVERED) {
+        const codNote = isCashPayment(order) ? ' · cash marked paid' : '';
+        pushToast(
+          'Delivery completed!',
+          `${order.id} settled${codNote}. Earnings & KPIs updated.`,
+          'success'
+        );
+      } else if (targetStage === ORDER_STAGES.CANCELLED) {
+        pushToast(
+          'Order cancelled',
+          `${order.id} removed from active queues and logged on timeline.`,
+          'warning'
+        );
+      } else {
+        pushToast(
+          `${order.id} → ${stageLabel}`,
+          `${order.restaurantName} updated live across all views.`,
+          'success'
+        );
+      }
+      return { ok: true };
+    },
+    [orders, activeStaffRole, activeRiderId, pushToast]
+  );
+
+  const updateOrderContact = useCallback(
+    (orderId, { dropoffAddress, contactPhone, deliveryNote }) => {
+      const order = orders.find((item) => item.id === orderId);
+      if (!canEditOrderContact(order, activeStaffRole)) {
+        pushToast(
+          'Locked after packing',
+          'Only Call Center / Admin can edit contact details before an order is packed.',
+          'warning'
+        );
+        return false;
+      }
+      if (!String(dropoffAddress || '').trim()) {
+        pushToast('Address required', 'Please enter a valid street address.', 'warning');
+        return false;
+      }
+      dispatch({
+        type: ACTION_TYPES.UPDATE_ORDER_CONTACT,
+        payload: {
+          orderId,
+          dropoffAddress,
+          contactPhone,
+          deliveryNote,
+          role: activeStaffRole,
+          nowIso: new Date().toISOString(),
+        },
+      });
+      pushToast('Contact updated', `${orderId} delivery details saved to timeline.`, 'success');
+      return true;
+    },
+    [orders, activeStaffRole, pushToast]
+  );
+
+  const addOrderTip = useCallback(
+    (orderId, tipAmount) => {
+      const safe = Math.max(0, Number(tipAmount) || 0);
+      if (safe <= 0) return;
+      dispatch({
+        type: ACTION_TYPES.ADD_ORDER_TIP,
+        payload: { orderId, tipAmount: safe, nowIso: new Date().toISOString() },
+      });
+      pushToast('Tip sent!', `Added ${formatCurrency(safe)} to the rider's payout.`, 'success');
+    },
+    [pushToast]
+  );
+
   const toggleOnline = useCallback(() => {
     const goingOnline = !isOnline;
-    dispatch({ type: ACTION_TYPES.TOGGLE_ONLINE });
+    dispatch({
+      type: ACTION_TYPES.TOGGLE_ONLINE,
+      payload: { nowIso: new Date().toISOString() },
+    });
     pushToast(
       goingOnline ? 'Shift Online' : 'Shift Paused',
       goingOnline
@@ -441,24 +703,32 @@ export const DashboardProvider = ({ children }) => {
   const advanceOrderStatus = useCallback(
     (orderId) => {
       const order = orders.find((item) => item.id === orderId);
-      if (!order) return;
-
-      if (order.status === ORDER_STATUS.PENDING && !isOnline) {
-        pushToast(
-          'You are offline',
-          'Go online to accept incoming delivery requests.',
-          'warning'
-        );
-        return;
-      }
+      const result = runOptimisticAction({
+        snapshot: orders,
+        validate: () => canAdvanceOrder(order, isOnline),
+        apply: () =>
+          dispatch({
+            type: ACTION_TYPES.ADVANCE_ORDER_STATUS,
+            payload: { orderId, nowIso: new Date().toISOString() },
+          }),
+        rollback: (prevOrders) =>
+          dispatch({
+            type: ACTION_TYPES.SYNC_EXTERNAL_STATE,
+            payload: {
+              isOnline,
+              shiftStartedAt,
+              orders: prevOrders,
+              rejectedCount,
+              dailyTargetOrders,
+              weeklyEarnings,
+            },
+          }),
+        onError: (reason) => pushToast('Cannot update order', reason, 'warning'),
+      });
+      if (!result.ok || !order) return;
 
       const nextStatus = NEXT_STATUS_MAP[order.status];
       if (!nextStatus) return;
-
-      dispatch({
-        type: ACTION_TYPES.ADVANCE_ORDER_STATUS,
-        payload: { orderId, nowIso: new Date().toISOString() },
-      });
 
       if (nextStatus === ORDER_STATUS.ACCEPTED) {
         pushToast(
@@ -479,6 +749,7 @@ export const DashboardProvider = ({ children }) => {
         const prevIncentive = calculateIncentiveState(previousCompleted);
         const nextIncentive = calculateIncentiveState(previousCompleted + 1);
         const earned = getOrderPayout(order);
+        const codNote = isCashPayment(order) ? ' · cash marked paid' : '';
 
         if (
           nextIncentive.incentiveBonus > prevIncentive.incentiveBonus &&
@@ -486,37 +757,54 @@ export const DashboardProvider = ({ children }) => {
         ) {
           pushToast(
             `${nextIncentive.currentTier.label} unlocked!`,
-            `+${formatCurrency(earned)} trip & ${formatCurrency(nextIncentive.incentiveBonus)} total bonus.`,
+            `+${formatCurrency(earned)} trip${codNote} & ${formatCurrency(nextIncentive.incentiveBonus)} total bonus.`,
             'success'
           );
         } else {
           pushToast(
             'Delivery completed',
-            `${formatCurrency(earned)} added to today’s payout.`,
+            `${formatCurrency(earned)} added to today’s payout${codNote}.`,
             'success'
           );
         }
       }
     },
-    [orders, isOnline, pushToast]
+    [orders, isOnline, shiftStartedAt, rejectedCount, dailyTargetOrders, weeklyEarnings, pushToast]
   );
 
   const rejectOrder = useCallback(
     (orderId) => {
       const order = orders.find((item) => item.id === orderId);
-      if (!order || order.status !== ORDER_STATUS.PENDING) return;
-
-      dispatch({
-        type: ACTION_TYPES.REJECT_ORDER,
-        payload: { orderId },
+      const result = runOptimisticAction({
+        snapshot: orders,
+        validate: () => canSkipOrder(order),
+        apply: () =>
+          dispatch({
+            type: ACTION_TYPES.REJECT_ORDER,
+            payload: { orderId },
+          }),
+        rollback: (prevOrders) =>
+          dispatch({
+            type: ACTION_TYPES.SYNC_EXTERNAL_STATE,
+            payload: {
+              isOnline,
+              shiftStartedAt,
+              orders: prevOrders,
+              rejectedCount,
+              dailyTargetOrders,
+              weeklyEarnings,
+            },
+          }),
+        onError: (reason) => pushToast('Cannot skip order', reason, 'warning'),
       });
+      if (!result.ok || !order) return;
       pushToast(
         'Order skipped',
         `${order.id} removed. Acceptance rate updated.`,
         'warning'
       );
     },
-    [orders, pushToast]
+    [orders, isOnline, shiftStartedAt, rejectedCount, dailyTargetOrders, weeklyEarnings, pushToast]
   );
 
   const addToCart = useCallback(
@@ -567,17 +855,42 @@ export const DashboardProvider = ({ children }) => {
   const clearCart = useCallback(() => setCart(EMPTY_CART), []);
 
   const placeCustomerOrder = useCallback(
-    ({ customerName, dropoffAddress, couponCode, tip }) => {
+    ({
+      customerName,
+      dropoffAddress,
+      contactPhone,
+      deliveryNote,
+      couponCode,
+      tip,
+      paymentMethod = PAYMENT_METHODS.UPI,
+      idempotencyKey,
+    }) => {
+      if (!kitchenOpen) {
+        pushToast(
+          'Kitchen closed',
+          'Chef Studio paused orders for tonight. Reopen to place a live order.',
+          'warning'
+        );
+        return null;
+      }
       if (cart.items.length === 0) return null;
       const totals = calculateCartTotals(cart.items, couponCode, tip);
       const restaurant = RESTAURANTS.find((item) => item.id === cart.restaurantId);
       const orderId = `ORD-${Math.floor(8500 + Math.random() * 1400)}`;
+      const safeMethod = Object.values(PAYMENT_METHODS).includes(
+        String(paymentMethod || '').toLowerCase()
+      )
+        ? String(paymentMethod).toLowerCase()
+        : PAYMENT_METHODS.UPI;
       const newOrder = {
         id: orderId,
+        idempotencyKey: idempotencyKey || `${orderId}-${Date.now()}`,
         restaurantName: cart.restaurantName,
         pickupAddress: cart.restaurantAddress || restaurant?.address || 'Kolkata Hub',
         customerName: customerName.trim() || user?.name || 'Guest Diner',
         dropoffAddress: dropoffAddress.trim() || selectedZone.name,
+        contactPhone: contactPhone?.trim() || '+91 98300 44120',
+        deliveryNote: deliveryNote?.trim() || '',
         distanceKm: Number(
           ((restaurant?.distanceKm ?? selectedZone.distanceKmBase) + 0.2).toFixed(1)
         ),
@@ -587,15 +900,27 @@ export const DashboardProvider = ({ children }) => {
         ),
         actualMins: null,
         itemsCount: totals.itemCount,
+        lineItems: cart.items.map((item, idx) => ({
+          id: `${orderId}-li-${idx}`,
+          name: item.name,
+          quantity: item.quantity,
+        })),
         baseFare: totals.partnerBaseFare,
         tip: totals.tip,
         rating: null,
+        stage: ORDER_STAGES.PLACED,
         status: ORDER_STATUS.PENDING,
+        assignedRiderId: null,
         createdAt: new Date().toISOString(),
         deliveredAt: null,
         source: 'storefront',
         orderSummary: cart.items.map((item) => `${item.quantity}x ${item.name}`).join(', '),
         customerPaid: totals.grandTotal,
+        paymentMethod: safeMethod,
+        paymentStatus:
+          safeMethod === PAYMENT_METHODS.COD
+            ? PAYMENT_STATUS.PENDING
+            : PAYMENT_STATUS.PAID,
       };
 
       dispatch({ type: ACTION_TYPES.PLACE_ORDER, payload: newOrder });
@@ -609,15 +934,20 @@ export const DashboardProvider = ({ children }) => {
       );
       return newOrder;
     },
-    [cart, user, selectedZone, pushToast]
+    [cart, user, selectedZone, kitchenOpen, pushToast]
   );
 
   const rateOrder = useCallback(
-    (orderId, rating) => {
-      dispatch({ type: ACTION_TYPES.RATE_ORDER, payload: { orderId, rating } });
+    (orderId, rating, tipDelta = 0) => {
+      dispatch({
+        type: ACTION_TYPES.RATE_ORDER,
+        payload: { orderId, rating, tipDelta, nowIso: new Date().toISOString() },
+      });
       pushToast(
         'Thanks for rating!',
-        `Your ${rating}★ feedback updated the partner KPIs live.`,
+        tipDelta > 0
+          ? `${rating}★ + ${formatCurrency(tipDelta)} tip updated Rider KPIs & earnings live.`
+          : `Your ${rating}★ feedback updated the partner KPIs live.`,
         'success'
       );
     },
@@ -661,8 +991,8 @@ export const DashboardProvider = ({ children }) => {
       payload: createSeedState(),
     });
     pushToast(
-      'Demo data restored',
-      'Orders, earnings, and metrics reset to initial seed state.',
+      'Shift reset',
+      'Orders, earnings, and metrics are ready for a fresh shift.',
       'info'
     );
   }, [pushToast]);
@@ -773,8 +1103,8 @@ export const DashboardProvider = ({ children }) => {
 
   const orderCounts = useMemo(() => getOrderCounts(orders), [orders]);
   const earningsSummary = useMemo(
-    () => calculateEarningsSummary(orders),
-    [orders]
+    () => calculateEarningsSummary(orders, weeklyEarnings),
+    [orders, weeklyEarnings]
   );
   const metrics = useMemo(
     () => calculatePartnerMetrics(orders, rejectedCount, dailyTargetOrders),
@@ -798,9 +1128,20 @@ export const DashboardProvider = ({ children }) => {
     [trackedOrderIds, orders]
   );
 
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((item) => item.unread).length,
+    [notifications]
+  );
+
   const value = useMemo(
     () => ({
       isOnline,
+      kitchenOpen,
+      activeStaffRole,
+      activeRiderId,
+      notifications,
+      unreadNotificationsCount,
+      shiftStartedAt,
       orders,
       appMode: state.appMode,
       activeTab: state.activeTab,
@@ -824,6 +1165,8 @@ export const DashboardProvider = ({ children }) => {
       liveLocation,
       isLocatingGps,
       gpsError,
+      theme,
+      toggleTheme,
       detectLiveLocation,
       clearLiveLocation,
       isShareOpen,
@@ -837,6 +1180,13 @@ export const DashboardProvider = ({ children }) => {
       toggleChefDishAvailability,
       withdrawChefFunds,
       toggleOnline,
+      toggleKitchenOpen,
+      setActiveStaffRole,
+      setActiveRiderId,
+      executeWorkflowMove,
+      updateOrderContact,
+      addOrderTip,
+      markNotificationsRead,
       advanceOrderStatus,
       rejectOrder,
       addToCart,
@@ -855,6 +1205,12 @@ export const DashboardProvider = ({ children }) => {
     }),
     [
       isOnline,
+      kitchenOpen,
+      activeStaffRole,
+      activeRiderId,
+      notifications,
+      unreadNotificationsCount,
+      shiftStartedAt,
       orders,
       state.appMode,
       state.activeTab,
@@ -877,6 +1233,8 @@ export const DashboardProvider = ({ children }) => {
       liveLocation,
       isLocatingGps,
       gpsError,
+      theme,
+      toggleTheme,
       detectLiveLocation,
       clearLiveLocation,
       isShareOpen,
@@ -887,6 +1245,13 @@ export const DashboardProvider = ({ children }) => {
       toggleChefDishAvailability,
       withdrawChefFunds,
       toggleOnline,
+      toggleKitchenOpen,
+      setActiveStaffRole,
+      setActiveRiderId,
+      executeWorkflowMove,
+      updateOrderContact,
+      addOrderTip,
+      markNotificationsRead,
       advanceOrderStatus,
       rejectOrder,
       addToCart,

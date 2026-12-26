@@ -15,6 +15,7 @@ export const FAVORITES_STORAGE_KEY = 'internvia_favorites_v1';
 export const CHEF_MENU_STORAGE_KEY = 'internvia_chef_menu_v1';
 export const CHEF_PAYOUT_STORAGE_KEY = 'internvia_chef_payout_v1';
 export const LIVE_GPS_STORAGE_KEY = 'internvia_live_gps_v1';
+export const THEME_STORAGE_KEY = 'internvia_theme_v1';
 
 export const STORE_TABS = Object.freeze({
   DELIVERY: 'Delivery',

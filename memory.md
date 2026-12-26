@@ -13,5 +13,52 @@
 - **Routing:** State-driven SPA (`appMode` and `activeTab` in `DashboardContext`, no `react-router-dom` / `BrowserRouter` / `history.pushState` in `src/`).
 - **Vercel SPA Rewrite:** Root `vercel.json` is already present with `rewrites: [{ "source": "/(.*)", "destination": "/index.html" }]` to future-proof SPA refreshes and deep links. On Vercel, built static assets in `dist/` (`assets/*`, `images/*`, `favicon.svg`) are served directly before `rewrites` apply, so `public/` images remain unaffected.
 
+## FleetPulse Focus Reset & Phase Progress
+- **Scope Lock (2026-12-26):** Strictly focused on the official Internvia Step 1 brief (`FleetPulse` Delivery Partner Dashboard: Orders, Earnings, Metrics, mobile-responsive). `crave` and `Chef Studio` are frozen (existing sync & header switcher kept intact).
+- **[x] Phase 1 — Pure State Machine, Derived Selectors, Audit Timeline & `useConfirmTap`:**
+  - Created `src/shared/orderWorkflow.js` (`ORDER_TRANSITIONS`, `canAdvanceOrder`, `canSkipOrder`, `createTimelineEntry`, `normalizeOrderRecord`, `getPendingCountdownSecs`, `runOptimisticAction`).
+  - Created `src/hooks/useConfirmTap.js` (2-tap destructive-action guard with 3s auto-disarm).
+  - Updated `mockData.js`, `storage.js`, `dashboardReducer.js`, `DashboardContext.jsx`, and `calculations.js`: fixed dropped `paymentMethod` in `placeCustomerOrder`, added COD auto-`paid` flip on `Delivered`, audit `timeline` entries on every move/rating, `shiftStartedAt`, and derived `cashCollected` / `digitalCollected` / `deltaVsYesterdayPct` / `feedbackSummary`.
+  - Removed 3 zero-reference dead files (`OrderCard.jsx`, `StatCard.jsx`, `StatusBadge.jsx`).
+  - Added `src/test/orderWorkflow.test.js` (7 tests) → **8/8 files, 32/32 tests passing**.
+- **[x] Phase 2 — `Orders` Console Polish:**
+  - Created `src/components/orders/OrderTimeline.jsx` (per-order audit history log with actor, role dot, timestamp).
+  - Updated `OrderInspector.jsx`: added mobile-visible `tel:` Call link & Open in Maps link (`min-h-[44px]`), COD cash-collection banner (`COD Due` → `Paid`), 2-tap `useConfirmTap` guard on `Skip`, `canAdvanceOrder` guard, and embedded `<OrderTimeline />`.
+  - Updated `OrdersView.jsx`: live ticking countdown ring powered by `getPendingCountdownSecs`, `Active Trips` / `Incoming Requests` grouping labels, `Cash` / `Paid` payment badges, and compact `Completed` receipt strips with sticky mobile tab bar.
+  - Updated `RouteMap.jsx`: automatic dark animated SVG route preview fallback when offline or OSM tiles fail.
+  - Updated `TopHeader.jsx`: separated mobile 3-way switcher onto a clean `grid-cols-3` row below `sm:` to prevent `360px` header crowding, and added 2-tap `useConfirmTap` guard on Reset Demo Data.
+- **[x] Phase 3 — `Earnings` & `Metrics` Tabs Polish:**
+  - Updated `EarningsView.jsx`: live derived delta vs. yesterday from `weeklyEarnings`, `grid-cols-2 sm:grid-cols-4` hero breakdown adding `Cash / Digital` collected split with trip counts.
+  - Updated `TripHistoryList.jsx`: added `All / Cash / Digital` filter pills with counts, payment badges on each receipt strip, and filter-specific empty states.
+  - Updated `EarningsChart.jsx`: tightened `360px` gaps, Y-axis font sizing, and daily slot labels.
+  - Updated `MetricsView.jsx`: added live online shift duration badge, replaced static feedback chips with derived `metrics.feedbackSummary` chips, and added a 2-tap guarded **Reset Demo Data** card for reviewers.
+- **[x] Phase 4 — Mobile QA Sweep, Reduced Motion, Tests & Docs:**
+  - Added `@media (prefers-reduced-motion: reduce)` CSS rules in `src/index.css` covering `.animate-live-dot`, `.animate-toast-in`, `.animate-pulse`, `.animate-ping`, `.text-luxury-shimmer`, and `scroll-behavior`.
+  - Fixed mobile sticky tab bar offset in `OrdersView.jsx` (`top-[138px]` → `top-[152px]`) to clear the 3-row mobile `TopHeader` cleanly.
+  - Added legacy `localStorage` backfill test in `src/test/storage.test.js` → **8/8 files, 33/33 tests passing**.
+  - Updated `README.md` with FleetPulse-first overview, reviewer walkthrough, and mobile check instructions.
+- **[x] Unified Dark/Light Theme Sync (All 4 Platforms):**
+  - Replaced brittle `.dark .theme-page` and `:root:not(.dark) .theme-chef` `!important` overrides in `src/index.css` with explicit Tailwind `dark:` classes and semantic `fp-*` tokens across `LandingView.jsx`, `StorefrontView.jsx`, `ExploreFooter.jsx`, `ChefView.jsx`, `CartDrawer.jsx`, `LiveOrderTracker.jsx`, `MenuDrawer.jsx`, `ProfileDrawer.jsx`, `FilterModal.jsx`, `AuthModal.jsx`, `RiderPicker.jsx`, `LocationTrigger.jsx`, `ThemeToggle.jsx`, `OrdersView.jsx`, `OrderInspector.jsx`, `MetricsView.jsx`, `AppShell.jsx`, and `App.jsx`.
+  - Fixed all hardcoded pastel light bands/cards (`from-rose-50/80 ... to-white`, `craveverse` pastel ecosystem cards, phone mockup card, white icon wells, and `LiveOrderTracker` nested dark box) plus FleetPulse Light Mode selected cards (`OrdersView`, `OrderInspector`, `MetricsView`) and theme-aware `ToastContainer`.
+- **[x] Hero Sticky Header & ThemeToggle Contrast/Sync Fix:**
+  - Fixed invisible Moon icon inside `ThemeToggle` (`variant="hero"`) over the dark hero glass pill (`text-white drop-shadow` on `bg-black/45` instead of `text-slate-700`).
+  - Wrapped `applyDomTheme()` in `flushSync` inside `document.startViewTransition` (`DashboardContext.jsx`) so the Sun/Moon icon morph and DOM `.dark` class update in the exact same snapshot frame.
+  - Changed `body` and `LandingView` `#top` wrapper from `overflow-x-hidden` to `overflow-x-clip`, moved `overflow-hidden` to an inner hero background layer, and converted the Landing hero `<header>` (`Locate me`, `ThemeToggle`, `Share`, `Order Food`, `Chef Studio`, `Rider Portal`) to `sticky top-0` inside a travel track ending right above the `Scroll down` button (with frosted backdrop appearing on scroll).
+- **[x] Theme Toggle Live Root-Cause Fix (Stale Tailwind PostCSS Cache):**
+  - Diagnosed live `http://localhost:5173/src/index.css` still serving `@media (prefers-color-scheme: dark)` (`IS_DARK_COUNT=0`) because the Vite dev server had started *before* `darkMode: 'class'` was added to `tailwind.config.js`.
+  - Restarted Vite fresh (`task-1169`), replaced hardcoded `bg-[#0B0D12] text-slate-900` on `<body>` in `index.html` with `bg-fp-surface text-fp-text`.
+  - Defaulted every fresh load on the Landing Page to **Dark Mode** (`useState('dark')` + `<html lang="en" class="dark">`), removing saved-theme hydration from `localStorage` so prior Light Mode toggles never hijack fresh page loads; toggling Dark/Light still works smoothly across all 4 portals during the session.
+- **[x] Multi-Cuisine Expansion & 5 New Editorial Food Photos:**
+  - Generated 5 new 4:3 editorial photos copied into `public/images/`: `dish-jp-ramen.jpg`, `dish-jp-tempura.jpg`, `dish-dosa.jpg`, `dish-dimsum.jpg`, and `dish-mutton-biryani.jpg` (`Artisan Bakery`, `Korean`, `Mexican`, and `Thai` hit transient HTTP 503 and were not retried per policy).
+  - Expanded `src/data/restaurants.js` from 15 → **36 restaurants** (**121 menu items**, **28 cuisines**, **0 missing images**): every single pill in `"Popular cuisines near me"` now has **≥3 open restaurants** in Delivery, **≥1** in Dining Out (`Burger` fixed from 0→2), and **≥1** in Nightlife (`OPEN_LT_3=0`, `DINING_EQ_0=0`, `NIGHTLIFE_EQ_0=0`); added `Ramen`, `Tempura`, `Dosa`, and `Dim Sum` to `INSPIRATION_DISHES`, added 4 brands to `TOP_BRANDS`, and updated `src/utils/orderMedia.js`.
+- **[x] Sticky Sidebar & Headers Fix Across All Portals:**
+  - Replaced `overflow-x-hidden` with `overflow-x-clip` on `AppShell.jsx`, `ChefView.jsx`, and `StorefrontView.jsx` so `position: sticky` on `Sidebar.jsx`, `TopHeader.jsx`, `OrderInspector`, and portal headers stays locked cleanly while content scrolls independently (and added `md:self-start md:overflow-y-auto` on `Sidebar.jsx`).
+
+- **[x] Connected Multi-Role Ember Workflow Upgrade:**
+  - Upgraded `src/shared/orderWorkflow.js` with 6 roles (`customer`, `call_center`/Nadia, `packer`/Leo, `warehouse`/Sam, `delivery`/Tanmay + Marco/Kabir/Riya, `admin`), 7 stages (`placed → confirmed → packed → assigned → picked_up → delivered / cancelled`), `WORKFLOW_MOVES` guard table, `getAllowedMoves`, `canExecuteMove`, `canEditOrderContact`, `getRiderLoadList` (least-busy-first), `classifyQueueGroup` (3-group queue), `computeOrderEtaMins`, and `mergeOrderDiffs`.
+  - Wired `OrdersView.jsx` with the Live Team Role Switcher strip (live `Needs You` count badges), 3-group queue (`Needs You` oldest-first / `Waiting on Others` / `Completed 24h`), `RiderPicker.jsx` (least-busy-first assignment modal), and `OrderInspector.jsx` (6-stage pipeline, inline Call Center contact editor locked after `packed`, Packer `X / Y` item checklist, assigned Rider card, role-accurate buttons, 2-tap Cancel, COD settlement, `OrderTimeline`).
+  - Connected `ChefView.jsx` (`Open Tonight` / `Kitchen Closed` switch blocking `crave` checkout live + stage-aware ticket handoff) and `StorefrontView.jsx` / `CartDrawer.jsx` / `LiveOrderTracker.jsx` (Notification Bell diff inbox, Kitchen Closed banner, free-delivery progress bar, idempotency key dedupe, 5-step customer tracker, courier card with `tel:`, and **Rate & Tip** updating Rider earnings live!).
+  - Verified with **8/8 files, 34/34 tests passing**, **0 ESLint errors/warnings**, and clean Vite build.
+
 ## Latest Simplification
 - Removed unnecessary `server/`, `supabase/`, `src/lib/`, `src/services/`, `.env.example`, `@supabase/supabase-js`, and `socket.io-client` to keep Step 1 lightweight, zero-config, and review-ready.

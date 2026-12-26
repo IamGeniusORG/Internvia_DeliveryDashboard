@@ -1,7 +1,9 @@
-import { Radio, RotateCcw, Share2 } from 'lucide-react';
+import { Check, Radio, RotateCcw, Share2 } from 'lucide-react';
 import { APP_MODES } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
+import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { LocationTrigger } from '@/components/ui/LocationTrigger';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useDashboard } from '@/hooks/useDashboard';
 
 const ROLE_SWITCHER = [
@@ -23,6 +25,8 @@ export const TopHeader = () => {
     openShareCard,
   } = useDashboard();
 
+  const resetConfirm = useConfirmTap(resetDemoData, 3000);
+
   const bonusLabel = earningsSummary.nextTier
     ? `${earningsSummary.ordersToNextTier} more for ${formatCurrency(earningsSummary.nextTier.bonus)} bonus`
     : 'All tiers unlocked';
@@ -35,7 +39,7 @@ export const TopHeader = () => {
   return (
     <header className="sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/90 backdrop-blur-md">
       {/* Desktop telemetry header matching Stitch orders_desktop */}
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+      <div className="flex w-full items-center justify-between gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8 xl:px-10">
         <div className="flex min-w-0 items-center gap-3">
           {/* Mobile FleetPulse brand */}
           <div className="flex items-center gap-2 md:hidden">
@@ -43,7 +47,7 @@ export const TopHeader = () => {
               className="h-3 w-3 shrink-0 rounded-full bg-fp-crimson shadow-[0_0_8px_rgba(226,55,68,0.65)]"
               aria-hidden="true"
             />
-            <span className="text-[16px] font-bold tracking-tight text-fp-text">
+            <span className="truncate text-[16px] font-bold tracking-tight text-fp-text">
               FleetPulse
             </span>
           </div>
@@ -77,37 +81,15 @@ export const TopHeader = () => {
             <LocationTrigger variant="cockpit" />
           </div>
           <span
-            title="Live cross-tab sync via browser localStorage + BroadcastChannel"
+            title="Real-time order updates enabled"
             className="hidden items-center gap-1.5 rounded-full border border-fp-emerald/35 bg-fp-emerald-tint px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-fp-on-emerald xl:inline-flex"
           >
             <span className="h-1.5 w-1.5 animate-live-dot rounded-full bg-fp-emerald" />
-            Live · Local
+            Live
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          {/* Compact mobile switcher */}
-          <nav
-            aria-label="Switch portal mobile"
-            className="flex items-center rounded-full border border-fp-hairline bg-fp-card p-0.5 sm:hidden"
-          >
-            {ROLE_SWITCHER.map(({ id, short }) => {
-              const isCurrent = appMode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAppMode(id)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    isCurrent ? 'bg-fp-crimson text-white' : 'text-fp-muted'
-                  }`}
-                >
-                  {short}
-                </button>
-              );
-            })}
-          </nav>
-
           {/* Signature Stitch crimson-tinted Payout & Peak Bonus telemetry capsule (desktop) */}
           <div className="hidden items-center gap-4 rounded-xl border border-fp-crimson/35 bg-fp-crimson-tint px-4 py-2 xl:flex">
             <div className="flex items-baseline gap-2 whitespace-nowrap">
@@ -154,6 +136,8 @@ export const TopHeader = () => {
             />
           </button>
 
+          <ThemeToggle variant="cockpit" />
+
           <button
             type="button"
             onClick={openShareCard}
@@ -166,14 +150,49 @@ export const TopHeader = () => {
 
           <button
             type="button"
-            onClick={resetDemoData}
-            aria-label="Reset demo data"
-            title="Reset demo data"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-fp-hairline bg-fp-card text-fp-muted transition-colors hover:text-fp-text"
+            onClick={resetConfirm.trigger}
+            aria-label={resetConfirm.armed ? 'Tap again to confirm reset' : 'Reset shift data'}
+            title={resetConfirm.armed ? 'Tap again to confirm reset' : 'Reset shift data'}
+            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border transition-colors ${
+              resetConfirm.armed
+                ? 'border-fp-amber/60 bg-fp-amber-tint px-2.5 text-[11px] font-bold text-fp-on-amber'
+                : 'w-9 border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'
+            }`}
           >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            {resetConfirm.armed ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset?</span>
+              </>
+            ) : (
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
+      </div>
+
+      {/* Mobile portal switcher row (< 640px) to prevent 360px crowding */}
+      <div className="border-t border-fp-hairline/70 px-4 py-1.5 sm:hidden">
+        <nav
+          aria-label="Switch portal mobile"
+          className="grid grid-cols-3 rounded-full border border-fp-hairline bg-fp-card p-0.5"
+        >
+          {ROLE_SWITCHER.map(({ id, short }) => {
+            const isCurrent = appMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setAppMode(id)}
+                className={`min-h-[30px] rounded-full text-[11px] font-semibold transition-colors ${
+                  isCurrent ? 'bg-fp-crimson text-white' : 'text-fp-muted'
+                }`}
+              >
+                {short}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Mobile secondary bar: Zone + Online toggle (matches Stitch earnings/metrics mobile screens) */}

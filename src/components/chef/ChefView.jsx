@@ -21,12 +21,18 @@ import {
 import { APP_MODES, ORDER_STATUS } from '@/utils/constants';
 import { formatCurrency, formatTime } from '@/utils/formatters';
 import {
+  getAllowedMoves,
+  ORDER_STAGES,
+  STAGE_LABELS,
+} from '@/shared/orderWorkflow';
+import {
   computeKitchenStats,
   getKitchenDishImage,
 } from '@/utils/chefStats';
 import { useDashboard } from '@/hooks/useDashboard';
 import { BackdropOverlay, PopModal } from '@/components/ui/MotionPrimitives';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const CHEF_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: TrendingUp },
@@ -65,8 +71,10 @@ export const ChefView = () => {
     appMode,
     orders,
     restaurants,
-    advanceOrderStatus,
-    rejectOrder,
+    kitchenOpen,
+    toggleKitchenOpen,
+    executeWorkflowMove,
+    setActiveStaffRole,
     addChefMenuItem,
     toggleChefDishAvailability,
     setAppMode,
@@ -182,41 +190,66 @@ export const ChefView = () => {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#0B0D12] text-slate-100">
-      {/* Dark Obsidian Chef Studio Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0B0D12]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="theme-chef min-h-screen w-full overflow-x-clip bg-fp-surface text-fp-text transition-colors duration-200">
+      {/* Adaptive Chef Studio Header */}
+      <header className="sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/90 backdrop-blur-xl">
+        <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10 xl:px-12">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/25">
               <ChefHat className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-xl font-bold italic tracking-tight text-white sm:text-2xl">
-                Chef Studio <span className="not-italic text-amber-400">✦</span>
+              <h1 className="truncate font-display text-xl font-bold italic tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                Chef Studio <span className="not-italic text-amber-500 dark:text-amber-400">✦</span>
               </h1>
-              <p className="truncate font-accent text-sm italic text-slate-400">
+              <p className="truncate font-accent text-sm italic text-slate-500 dark:text-slate-400">
                 Live Kitchen · {activeKitchen.name}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {/* Kitchen Open/Closed Tonight Switch (blocks crave checkout live!) */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={kitchenOpen}
+              onClick={toggleKitchenOpen}
+              title="Toggle kitchen open or closed for tonight across crave"
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                kitchenOpen
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300'
+                  : 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  kitchenOpen ? 'animate-pulse bg-emerald-500 dark:bg-emerald-400' : 'bg-rose-500 dark:bg-rose-400'
+                }`}
+              />
+              <span className="hidden sm:inline">
+                {kitchenOpen ? 'Open Tonight' : 'Kitchen Closed'}
+              </span>
+            </button>
+
+            <ThemeToggle variant="surface" />
+
             <button
               type="button"
               onClick={openShareCard}
               aria-label="Share project card"
               title="Share project card"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#13161F] text-slate-300 transition-colors hover:border-amber-400/50 hover:text-amber-300"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-fp-hairline bg-fp-card text-fp-muted transition-colors hover:border-amber-400/60 hover:text-amber-500 dark:hover:text-amber-300"
             >
               <Share2 className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            {/* Custom Dark Kitchen Picker Dropdown */}
+            {/* Kitchen Picker Dropdown */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowKitchenMenu((prev) => !prev)}
-                className="inline-flex min-h-[40px] max-w-[210px] items-center gap-2 rounded-xl border border-amber-500/35 bg-[#13161F] px-2.5 text-xs font-semibold text-white transition-colors hover:border-amber-400/60"
+                className="inline-flex min-h-[40px] max-w-[210px] items-center gap-2 rounded-xl border border-amber-400/50 bg-fp-card px-2.5 text-xs font-semibold text-fp-text transition-colors hover:border-amber-500 dark:border-amber-500/35 dark:hover:border-amber-400/60"
               >
                 <img
                   src={activeKitchen.image}
@@ -226,7 +259,7 @@ export const ChefView = () => {
                 <span className="hidden truncate sm:inline">
                   {activeKitchen.name}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
               </button>
 
               <AnimatePresence>
@@ -235,7 +268,7 @@ export const ChefView = () => {
                     initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                    className="absolute right-0 top-full z-50 mt-2 max-h-80 w-72 overflow-y-auto rounded-2xl border border-white/10 bg-[#13161F] p-1.5 shadow-2xl"
+                    className="absolute right-0 top-full z-50 mt-2 max-h-80 w-72 overflow-y-auto rounded-2xl border border-fp-hairline bg-fp-card p-1.5 shadow-2xl"
                   >
                     {restaurants.map((rest) => {
                       const isCurrent = rest.id === selectedRestId;
@@ -249,8 +282,8 @@ export const ChefView = () => {
                           }}
                           className={`flex min-h-[46px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
                             isCurrent
-                              ? 'bg-amber-500/15 text-amber-300'
-                              : 'text-slate-200 hover:bg-white/[0.06]'
+                              ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]'
                           }`}
                         >
                           <img
@@ -262,13 +295,13 @@ export const ChefView = () => {
                             <p className="truncate text-xs font-bold">
                               {rest.name}
                             </p>
-                            <p className="truncate text-[10px] text-slate-400">
+                            <p className="truncate text-[10px] text-fp-muted">
                               ★ {rest.rating.toFixed(1)} · {rest.cuisines[0]}
                             </p>
                           </div>
                           <span
                             className={`h-2 w-2 shrink-0 rounded-full ${
-                              rest.isOpen ? 'bg-emerald-400' : 'bg-rose-400'
+                              rest.isOpen ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-rose-500 dark:bg-rose-400'
                             }`}
                             title={rest.isOpen ? 'Open' : 'Closed'}
                           />
@@ -283,7 +316,7 @@ export const ChefView = () => {
             {/* Unified 3-way portal switcher */}
             <nav
               aria-label="Switch portal"
-              className="hidden items-center rounded-xl border border-white/[0.08] bg-[#13161F] p-1 lg:flex"
+              className="hidden items-center rounded-xl border border-fp-hairline bg-fp-card p-1 lg:flex"
             >
               {ROLE_SWITCHER.map(({ id, label, icon: Icon }) => {
                 const isCurrent = appMode === id;
@@ -295,7 +328,7 @@ export const ChefView = () => {
                     className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all ${
                       isCurrent
                         ? 'bg-amber-500 text-slate-950 shadow-sm'
-                        : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                        : 'text-fp-muted hover:bg-slate-100 hover:text-fp-text dark:hover:bg-white/[0.05] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -308,7 +341,7 @@ export const ChefView = () => {
         </div>
 
         {/* Mobile/Tablet 3-way strip */}
-        <div className="flex items-center gap-1 border-t border-white/[0.06] px-4 py-1.5 lg:hidden">
+        <div className="flex items-center gap-1 border-t border-fp-hairline px-4 py-1.5 lg:hidden">
           {ROLE_SWITCHER.map(({ id, label, icon: Icon }) => {
             const isCurrent = appMode === id;
             return (
@@ -319,7 +352,7 @@ export const ChefView = () => {
                 className={`flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold ${
                   isCurrent
                     ? 'bg-amber-500 text-slate-950'
-                    : 'bg-white/[0.03] text-slate-400'
+                    : 'bg-fp-card-high text-fp-muted'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -330,7 +363,7 @@ export const ChefView = () => {
         </div>
 
         {/* Chef studio tabs */}
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6">
+        <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12">
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-2.5 pt-1">
             {CHEF_TABS.map(({ id, label, icon: Icon }) => {
               const active = chefTab === id;
@@ -342,7 +375,7 @@ export const ChefView = () => {
                   className={`relative inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition-colors sm:text-sm ${
                     active
                       ? 'text-slate-950'
-                      : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                      : 'text-fp-muted hover:bg-slate-100 hover:text-fp-text dark:hover:bg-white/[0.05] dark:hover:text-white'
                   }`}
                 >
                   {active ? (
@@ -372,7 +405,7 @@ export const ChefView = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
+      <main className="w-full px-4 py-6 sm:px-6 lg:px-10 xl:px-12">
         <AnimatePresence mode="wait">
           <motion.div
             key={`${chefTab}-${activeKitchen.id}`}
@@ -382,7 +415,7 @@ export const ChefView = () => {
             transition={{ duration: 0.26 }}
           >
             {/* Kitchen Banner */}
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-[#1A140D] via-[#151722] to-[#111520] p-4 sm:p-5">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-slate-50 p-4 dark:border-amber-500/20 dark:from-[#1A140D] dark:via-[#151722] dark:to-[#111520] sm:p-5">
               <div className="flex min-w-0 items-center gap-4">
                 <img
                   src={activeKitchen.image}
@@ -391,32 +424,32 @@ export const ChefView = () => {
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate font-display text-xl font-bold text-white sm:text-2xl">
+                    <h2 className="truncate font-display text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
                       {activeKitchen.name}
                     </h2>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                         activeKitchen.isOpen
-                          ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                          : 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
                       }`}
                     >
                       {activeKitchen.isOpen ? 'Kitchen Open' : 'Currently Closed'}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                  <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-slate-400">
                     {activeKitchen.address} · {activeKitchen.cuisines.join(', ')} · Avg prep{' '}
-                    <span className="tabular-nums font-semibold text-amber-300">
+                    <span className="tabular-nums font-semibold text-amber-700 dark:text-amber-300">
                       {stats.avgPrepMins} min
                     </span>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                <Timer className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <Timer className="h-4 w-4 text-amber-500 dark:text-amber-400" aria-hidden="true" />
                 <span>Top Seller:</span>
-                <span className="text-white">{stats.topSellerName}</span>
+                <span className="text-slate-900 dark:text-white">{stats.topSellerName}</span>
               </div>
             </div>
 
@@ -424,48 +457,48 @@ export const ChefView = () => {
             {chefTab === 'dashboard' ? (
               <div className="space-y-5">
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="rounded-2xl border border-fp-hairline bg-fp-card p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-fp-muted">
                       Running Orders
                     </p>
-                    <p className="mt-2 tabular-nums text-4xl font-black text-white">
+                    <p className="mt-2 tabular-nums text-4xl font-black text-fp-text">
                       {String(stats.runningCount).padStart(2, '0')}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-emerald-400">
+                    <p className="mt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                       Active in kitchen &amp; transit
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                       Order Requests
                     </p>
-                    <p className="mt-2 tabular-nums text-4xl font-black text-amber-400">
+                    <p className="mt-2 tabular-nums text-4xl font-black text-amber-600 dark:text-amber-400">
                       {String(stats.pendingCount).padStart(2, '0')}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-amber-200/80">
+                    <p className="mt-1 text-xs font-medium text-amber-700/80 dark:text-amber-200/80">
                       Live for {activeKitchen.name.split(' ')[0]}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="rounded-2xl border border-fp-hairline bg-fp-card p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-fp-muted">
                       Total Revenue
                     </p>
-                    <p className="mt-2 tabular-nums text-3xl font-black text-white">
+                    <p className="mt-2 tabular-nums text-3xl font-black text-fp-text">
                       {formatCurrency(stats.totalRevenue)}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-slate-400">
+                    <p className="mt-1 text-xs font-medium text-fp-muted">
                       {stats.fulfilledCount} fulfilled today
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="rounded-2xl border border-fp-hairline bg-fp-card p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-fp-muted">
                       Kitchen Rating
                     </p>
-                    <p className="mt-2 inline-flex items-center gap-1.5 tabular-nums text-3xl font-black text-white">
+                    <p className="mt-2 inline-flex items-center gap-1.5 tabular-nums text-3xl font-black text-fp-text">
                       <Star className="h-6 w-6 fill-amber-400 text-amber-400" />
                       {stats.avgRating.toFixed(1)}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-slate-400">
+                    <p className="mt-1 text-xs font-medium text-fp-muted">
                       From {stats.reviewCount} verified reviews
                     </p>
                   </div>
@@ -473,20 +506,20 @@ export const ChefView = () => {
 
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                   {/* Dynamic per-kitchen Sales Trend */}
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5 lg:col-span-2">
+                  <div className="rounded-2xl border border-fp-hairline bg-fp-card p-5 lg:col-span-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h3 className="font-display text-lg font-bold text-white">
+                        <h3 className="font-display text-lg font-bold text-fp-text">
                           ◈ Today&apos;s Sales — {activeKitchen.name}
                         </h3>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-fp-muted">
                           Unique hourly demand curve + real-time completed orders
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setChefTab('payouts')}
-                        className="text-xs font-bold text-amber-400 hover:underline"
+                        className="text-xs font-bold text-amber-600 hover:underline dark:text-amber-400"
                       >
                         See payouts →
                       </button>
@@ -502,7 +535,7 @@ export const ChefView = () => {
                             key={slot.label}
                             className="flex flex-col items-center gap-2"
                           >
-                            <span className="tabular-nums text-[10px] font-bold text-slate-400">
+                            <span className="tabular-nums text-[10px] font-bold text-fp-muted">
                               ₹{slot.revenue}
                             </span>
                             <div className="flex h-40 w-full items-end justify-center">
@@ -513,7 +546,7 @@ export const ChefView = () => {
                                 className="w-full max-w-[40px] rounded-t-xl bg-gradient-to-t from-amber-600 to-amber-400 shadow-lg shadow-amber-500/15"
                               />
                             </div>
-                            <span className="truncate text-[10px] font-semibold text-slate-400">
+                            <span className="truncate text-[10px] font-semibold text-fp-muted">
                               {slot.shortLabel}
                             </span>
                           </div>
@@ -523,15 +556,15 @@ export const ChefView = () => {
                   </div>
 
                   {/* Popular Dishes with distinct food imagery */}
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5">
+                  <div className="rounded-2xl border border-fp-hairline bg-fp-card p-5">
                     <div className="flex items-center justify-between">
-                      <h3 className="font-display text-lg font-bold text-white">
+                      <h3 className="font-display text-lg font-bold text-fp-text">
                         ✦ Popular Dishes
                       </h3>
                       <button
                         type="button"
                         onClick={() => setChefTab('menu')}
-                        className="text-xs font-bold text-amber-400 hover:underline"
+                        className="text-xs font-bold text-amber-600 hover:underline dark:text-amber-400"
                       >
                         Manage
                       </button>
@@ -540,24 +573,24 @@ export const ChefView = () => {
                       {activeKitchen.menu.slice(0, 4).map((dish) => (
                         <div
                           key={dish.id}
-                          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] p-2.5"
+                          className="flex items-center gap-3 rounded-xl border border-fp-hairline bg-fp-surface p-2.5"
                         >
                           <img
                             src={getKitchenDishImage(dish, activeKitchen.image)}
                             alt={dish.name}
-                            className="h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                            className="h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-bold text-white">
+                            <p className="truncate text-xs font-bold text-fp-text">
                               {dish.name}
                             </p>
-                            <p className="tabular-nums text-[11px] font-semibold text-amber-400">
+                            <p className="tabular-nums text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                               {formatCurrency(dish.price)}
                             </p>
                           </div>
                           <span
                             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              dish.isVeg ? 'bg-emerald-400' : 'bg-rose-400'
+                              dish.isVeg ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-rose-500 dark:bg-rose-400'
                             }`}
                             title={dish.isVeg ? 'Veg' : 'Non-veg'}
                           />
@@ -573,7 +606,7 @@ export const ChefView = () => {
             {chefTab === 'orders' ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#13161F] p-1">
+                  <div className="inline-flex rounded-xl border border-fp-hairline bg-fp-card p-1">
                     {[
                       { id: 'all', label: `All Live (${allPending.length + allRunning.length})` },
                       {
@@ -588,7 +621,7 @@ export const ChefView = () => {
                         className={`min-h-[36px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
                           queueScope === opt.id
                             ? 'bg-amber-400 text-slate-950'
-                            : 'text-slate-400 hover:text-white'
+                            : 'text-fp-muted hover:text-fp-text'
                         }`}
                       >
                         {opt.label}
@@ -599,12 +632,12 @@ export const ChefView = () => {
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {queueOrders.length === 0 ? (
-                    <div className="col-span-full rounded-2xl border border-dashed border-white/15 bg-[#13161F] p-12 text-center">
-                      <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-                      <h3 className="mt-3 text-base font-bold text-white">
+                    <div className="col-span-full rounded-2xl border border-dashed border-fp-hairline bg-fp-card p-12 text-center">
+                      <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500 dark:text-emerald-400" />
+                      <h3 className="mt-3 text-base font-bold text-fp-text">
                         No open tickets here
                       </h3>
-                      <p className="mt-1 text-xs text-slate-400">
+                      <p className="mt-1 text-xs text-fp-muted">
                         Place a live order from Customer (crave) or switch to All
                         Live to view incoming orders across kitchens.
                       </p>
@@ -614,66 +647,84 @@ export const ChefView = () => {
                       <motion.article
                         layout
                         key={order.id}
-                        className="rounded-2xl border border-white/[0.08] bg-[#13161F] p-5"
+                        className="rounded-2xl border border-fp-hairline bg-fp-card p-5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <span className="tabular-nums text-xs font-bold text-slate-500">
+                            <span className="tabular-nums text-xs font-bold text-fp-muted">
                               {order.id}
                             </span>
-                            <h3 className="font-display text-lg font-bold text-white">
+                            <h3 className="font-display text-lg font-bold text-fp-text">
                               {order.restaurantName}
                             </h3>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-xs text-fp-muted">
                               For {order.customerName} · {order.itemsCount} items
                             </p>
                           </div>
                           <span
                             className={`rounded-full border px-3 py-1 text-xs font-bold ${
-                              order.status === ORDER_STATUS.PENDING
-                                ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
-                                : order.status === ORDER_STATUS.ACCEPTED
-                                  ? 'border-sky-500/30 bg-sky-500/15 text-sky-300'
-                                  : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                              order.stage === ORDER_STAGES.PLACED
+                                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                : order.stage === ORDER_STAGES.CONFIRMED ||
+                                    order.stage === ORDER_STAGES.PACKED
+                                  ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300'
+                                  : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
                             }`}
                           >
-                            {order.status === ORDER_STATUS.PENDING
-                              ? 'New Ticket'
-                              : order.status === ORDER_STATUS.ACCEPTED
-                                ? 'Cooking'
-                                : 'Out for Delivery'}
+                            {STAGE_LABELS[order.stage] ?? order.status}
                           </span>
                         </div>
                         {order.orderSummary ? (
-                          <p className="mt-3 rounded-xl border border-white/[0.06] bg-[#0B0D12] px-3 py-2 text-xs text-slate-300">
+                          <p className="mt-3 rounded-xl border border-fp-hairline bg-fp-surface px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
                             {order.orderSummary}
                           </p>
                         ) : null}
-                        <div className="mt-4 flex items-center gap-2">
-                          {order.status === ORDER_STATUS.PENDING ? (
+                        <div className="mt-4 flex flex-wrap items-center gap-2">
+                          {order.stage === ORDER_STAGES.PLACED ? (
                             <button
                               type="button"
-                              onClick={() => rejectOrder(order.id)}
-                              className="min-h-[42px] rounded-xl border border-white/10 px-4 text-xs font-bold text-slate-300 hover:bg-rose-500/15 hover:text-rose-300"
+                              onClick={() => {
+                                setActiveStaffRole('call_center');
+                                executeWorkflowMove(order.id, ORDER_STAGES.CONFIRMED);
+                              }}
+                              className="min-h-[42px] flex-1 rounded-xl bg-amber-400 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
                             >
-                              Cancel
+                              Confirm Order (Call Center)
                             </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => advanceOrderStatus(order.id)}
-                            className={`min-h-[42px] flex-1 rounded-xl text-xs font-extrabold transition-colors ${
-                              order.status === ORDER_STATUS.PICKED_UP
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                                : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                            }`}
-                          >
-                            {order.status === ORDER_STATUS.PENDING
-                              ? 'Accept & Start Cooking'
-                              : order.status === ORDER_STATUS.ACCEPTED
-                                ? 'Ready for Rider Pickup'
-                                : 'Complete Order'}
-                          </button>
+                          ) : order.stage === ORDER_STAGES.CONFIRMED ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveStaffRole('packer');
+                                executeWorkflowMove(order.id, ORDER_STAGES.PACKED);
+                              }}
+                              className="min-h-[42px] flex-1 rounded-xl bg-sky-400 text-xs font-extrabold text-slate-950 hover:bg-sky-300"
+                            >
+                              Mark Packed (Kitchen)
+                            </button>
+                          ) : order.stage === ORDER_STAGES.PACKED ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveStaffRole('warehouse');
+                                setAppMode(APP_MODES.PARTNER);
+                              }}
+                              className="min-h-[42px] flex-1 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                            >
+                              Assign Rider in FleetPulse →
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveStaffRole('delivery');
+                                setAppMode(APP_MODES.PARTNER);
+                              }}
+                              className="min-h-[42px] flex-1 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                            >
+                              Track / Finish in FleetPulse ({getAllowedMoves(order, 'delivery', 'rider-tanmay', true)[0]?.label ?? 'Live'}) →
+                            </button>
+                          )}
                         </div>
                       </motion.article>
                     ))
@@ -685,12 +736,12 @@ export const ChefView = () => {
             {/* TAB 3: LIVE FOOD MENU */}
             {chefTab === 'menu' ? (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#13161F] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-fp-hairline bg-fp-card p-5">
                   <div>
-                    <h2 className="font-display text-lg font-bold text-white">
+                    <h2 className="font-display text-lg font-bold text-fp-text">
                       ❖ Live Menu · {activeKitchen.name}
                     </h2>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-fp-muted">
                       Dishes added or paused here sync straight into the Customer
                       Storefront menu.
                     </p>
@@ -709,7 +760,7 @@ export const ChefView = () => {
                   {activeKitchen.menu.map((dish) => (
                     <div
                       key={dish.id}
-                      className={`flex flex-col rounded-2xl border border-white/[0.08] bg-[#13161F] p-4 transition-opacity ${
+                      className={`flex flex-col rounded-2xl border border-fp-hairline bg-fp-card p-4 transition-opacity ${
                         dish.isUnavailable ? 'opacity-55' : ''
                       }`}
                     >
@@ -717,16 +768,16 @@ export const ChefView = () => {
                         <img
                           src={getKitchenDishImage(dish, activeKitchen.image)}
                           alt={dish.name}
-                          className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                          className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
                         />
                         <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-bold text-white">
+                          <h3 className="truncate text-sm font-bold text-fp-text">
                             {dish.name}
                           </h3>
-                          <p className="mt-0.5 tabular-nums text-sm font-bold text-amber-400">
+                          <p className="mt-0.5 tabular-nums text-sm font-bold text-amber-600 dark:text-amber-400">
                             {formatCurrency(dish.price)}
                           </p>
-                          <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+                          <p className="mt-1 line-clamp-2 text-xs text-fp-muted">
                             {dish.desc}
                           </p>
                         </div>
@@ -736,8 +787,8 @@ export const ChefView = () => {
                         onClick={() => toggleChefDishAvailability(dish.id)}
                         className={`mt-4 min-h-[38px] w-full rounded-xl border text-xs font-bold transition-colors ${
                           dish.isUnavailable
-                            ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                            : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-rose-500/30 hover:bg-rose-500/15 hover:text-rose-300'
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
+                            : 'border-fp-hairline bg-fp-surface text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:border-rose-500/30 dark:hover:bg-rose-500/15 dark:hover:text-rose-300'
                         }`}
                       >
                         {dish.isUnavailable ? 'Mark In Stock' : 'Pause Item'}
@@ -752,9 +803,9 @@ export const ChefView = () => {
             {chefTab === 'reviews' ? (
               <div className="space-y-3">
                 {kitchenReviews.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-white/15 bg-[#13161F] p-12 text-center">
-                    <Bell className="mx-auto h-10 w-10 text-slate-500" />
-                    <p className="mt-3 text-sm font-bold text-white">
+                  <div className="rounded-2xl border border-dashed border-fp-hairline bg-fp-card p-12 text-center">
+                    <Bell className="mx-auto h-10 w-10 text-fp-muted" />
+                    <p className="mt-3 text-sm font-bold text-fp-text">
                       No reviews yet
                     </p>
                   </div>
@@ -762,21 +813,21 @@ export const ChefView = () => {
                   kitchenReviews.map((review) => (
                     <div
                       key={review.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#13161F] p-5"
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-fp-hairline bg-fp-card p-5"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white">
+                        <p className="text-sm font-bold text-fp-text">
                           {review.customer}
                         </p>
-                        <p className="mt-1 text-xs text-slate-300">
+                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                           {review.note}
                         </p>
-                        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-fp-muted">
                           <Clock className="h-3.5 w-3.5" />
                           {review.time}
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1.5 tabular-nums text-sm font-extrabold text-amber-300">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 tabular-nums text-sm font-extrabold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                         <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                         {Number(review.rating).toFixed(1)}
                       </span>
@@ -836,16 +887,16 @@ export const ChefView = () => {
             onClose={() => setShowAddDish(false)}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           >
-            <PopModal className="w-full max-w-md rounded-3xl border border-white/10 bg-[#13161F] p-6 text-white shadow-2xl">
+            <PopModal className="w-full max-w-md rounded-3xl border border-fp-hairline bg-fp-card p-6 text-fp-text shadow-2xl">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl font-bold text-white">
+                <h2 className="font-display text-xl font-bold text-fp-text">
                   Add New Dish ✦
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowAddDish(false)}
                   aria-label="Close"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-fp-muted hover:bg-slate-100 hover:text-fp-text dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -853,7 +904,7 @@ export const ChefView = () => {
 
               <form onSubmit={handlePublishDish} className="mt-4 space-y-4">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-400">
+                  <label className="mb-1 block text-xs font-bold text-fp-muted">
                     Dish Name
                   </label>
                   <input
@@ -861,12 +912,12 @@ export const ChefView = () => {
                     value={dishName}
                     onChange={(event) => setDishName(event.target.value)}
                     placeholder="e.g. Smoked Malai Paneer Tikka"
-                    className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#0B0D12] px-3 text-sm text-white outline-none focus:border-amber-400"
+                    className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-sm text-fp-text outline-none focus:border-amber-400"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-400">
+                    <label className="mb-1 block text-xs font-bold text-fp-muted">
                       Price (₹)
                     </label>
                     <input
@@ -875,7 +926,7 @@ export const ChefView = () => {
                       required
                       value={dishPrice}
                       onChange={(event) => setDishPrice(event.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#0B0D12] px-3 text-sm text-white outline-none focus:border-amber-400"
+                      className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-sm text-fp-text outline-none focus:border-amber-400"
                     />
                   </div>
                   <div className="flex items-end">
@@ -884,8 +935,8 @@ export const ChefView = () => {
                       onClick={() => setDishIsVeg((prev) => !prev)}
                       className={`min-h-[44px] w-full rounded-xl border text-xs font-bold ${
                         dishIsVeg
-                          ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                          : 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
                       }`}
                     >
                       {dishIsVeg ? '● Pure Veg' : '● Non-Veg'}
@@ -893,7 +944,7 @@ export const ChefView = () => {
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-400">
+                  <label className="mb-1 block text-xs font-bold text-fp-muted">
                     Description
                   </label>
                   <textarea
@@ -901,11 +952,11 @@ export const ChefView = () => {
                     value={dishDesc}
                     onChange={(event) => setDishDesc(event.target.value)}
                     placeholder="Short appetizing description..."
-                    className="w-full rounded-xl border border-white/10 bg-[#0B0D12] p-3 text-sm text-white outline-none focus:border-amber-400"
+                    className="w-full rounded-xl border border-fp-hairline bg-fp-surface p-3 text-sm text-fp-text outline-none focus:border-amber-400"
                   />
                 </div>
                 <div>
-                  <p className="mb-1.5 text-xs font-bold text-slate-400">
+                  <p className="mb-1.5 text-xs font-bold text-fp-muted">
                     Choose Photo
                   </p>
                   <div className="grid max-h-36 grid-cols-5 gap-2 overflow-y-auto pr-1">

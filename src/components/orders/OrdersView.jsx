@@ -5,8 +5,19 @@ import {
   PackageOpen,
   PauseCircle,
   Star,
+  Users,
 } from 'lucide-react';
-import { ORDER_STATUS } from '@/utils/constants';
+import {
+  classifyQueueGroup,
+  getPendingCountdownSecs,
+  getRiderById,
+  getRoleProfile,
+  isCashPayment,
+  ORDER_STAGES,
+  PENDING_ACCEPT_WINDOW_SECS,
+  STAGE_LABELS,
+  TEAM_ROLES,
+} from '@/shared/orderWorkflow';
 import { getOrderPayout } from '@/utils/calculations';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import {
@@ -18,18 +29,42 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { OrderInspector } from '@/components/orders/OrderInspector';
 
-const STATUS_INDEX = {
-  [ORDER_STATUS.PENDING]: 1,
-  [ORDER_STATUS.ACCEPTED]: 2,
-  [ORDER_STATUS.PICKED_UP]: 3,
-  [ORDER_STATUS.DELIVERED]: 4,
+const STAGE_PROGRESS = {
+  [ORDER_STAGES.PLACED]: 1,
+  [ORDER_STAGES.CONFIRMED]: 1,
+  [ORDER_STAGES.PACKED]: 2,
+  [ORDER_STAGES.ASSIGNED]: 2,
+  [ORDER_STAGES.PICKED_UP]: 3,
+  [ORDER_STAGES.DELIVERED]: 4,
+  [ORDER_STAGES.CANCELLED]: 0,
 };
 
-const QueueCard = ({ order, isSelected, onClick }) => {
-  const isPending = order.status === ORDER_STATUS.PENDING;
-  const filledCount = STATUS_INDEX[order.status] ?? 1;
+const formatCountdown = (secs) => {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+};
+
+const QueueCard = ({ order, isSelected, isNeedsYou, nowMs, onClick }) => {
+  const stage = order.stage ?? ORDER_STAGES.PLACED;
+  const isUrgent = stage === ORDER_STAGES.PLACED || isNeedsYou;
+  const filledCount = STAGE_PROGRESS[stage] ?? 1;
   const thumb = getOrderThumbnail(order.restaurantName);
-  const accentColor = isPending ? 'bg-fp-amber' : 'bg-fp-emerald';
+  const accentColor = isNeedsYou
+    ? 'bg-fp-crimson'
+    : stage === ORDER_STAGES.PLACED
+      ? 'bg-fp-amber'
+      : 'bg-fp-emerald';
+  const isCod = isCashPayment(order);
+  const rider = getRiderById(order.assignedRiderId);
+  const secsLeft =
+    stage === ORDER_STAGES.PLACED
+      ? getPendingCountdownSecs(order.createdAt, nowMs, PENDING_ACCEPT_WINDOW_SECS)
+      : 0;
+  const ringCircumference = 113;
+  const ringOffset = Math.round(
+    ringCircumference * (1 - secsLeft / PENDING_ACCEPT_WINDOW_SECS)
+  );
 
   return (
     <button
@@ -37,7 +72,7 @@ const QueueCard = ({ order, isSelected, onClick }) => {
       onClick={onClick}
       className={`relative flex w-full min-w-0 flex-col overflow-hidden rounded-[16px] border p-3.5 pl-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-crimson ${
         isSelected
-          ? 'border-fp-crimson/55 bg-[#171A25]'
+          ? 'border-fp-crimson/55 bg-fp-crimson-tint/60 dark:bg-[#171A25]'
           : 'border-fp-hairline bg-fp-card hover:border-fp-outline/70'
       }`}
     >
@@ -47,25 +82,34 @@ const QueueCard = ({ order, isSelected, onClick }) => {
         aria-hidden="true"
       />
 
-      {/* Top row: uppercase pill badge + telemetry */}
+      {/* Top row: stage pill badge + payment tag + telemetry */}
       <div className="flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-            isPending
-              ? 'bg-fp-amber-tint text-fp-on-amber'
-              : 'bg-fp-emerald-tint text-fp-on-emerald'
-          }`}
-        >
-          {order.status}
-        </span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              isUrgent
+                ? 'bg-fp-amber-tint text-fp-on-amber'
+                : 'bg-fp-emerald-tint text-fp-on-emerald'
+            }`}
+          >
+            {STAGE_LABELS[stage] ?? order.status}
+          </span>
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+              isCod
+                ? 'border border-fp-amber/35 bg-fp-amber-tint/70 text-fp-on-amber'
+                : 'border border-fp-emerald/25 bg-fp-emerald-tint/50 text-fp-on-emerald'
+            }`}
+          >
+            {isCod ? 'Cash' : 'Paid'}
+          </span>
+        </div>
         <span className="truncate tabular-nums text-[11px] font-medium text-fp-muted">
-          {isPending
-            ? `#${order.id} · ${formatDistance(order.distanceKm)} away`
-            : `${formatDistance(order.distanceKm)} · ${order.estimatedMins} min ETA`}
+          {formatDistance(order.distanceKm)} · {order.estimatedMins}m
         </span>
       </div>
 
-      {/* Middle row: thumbnail + title + payout or amber countdown ring */}
+      {/* Middle row: thumbnail + title + payout or live countdown ring */}
       <div className="mt-3 flex items-center gap-3">
         <img
           src={thumb}
@@ -77,13 +121,12 @@ const QueueCard = ({ order, isSelected, onClick }) => {
             {order.restaurantName}
           </h3>
           <p className="truncate tabular-nums text-[12px] text-fp-muted">
-            {isPending
-              ? `${order.itemsCount} items · ${formatCurrency(getOrderPayout(order))}`
-              : `#${order.id} · ${order.itemsCount} items`}
+            #{order.id} · {order.customerName}
+            {rider ? ` · ${rider.name.split(' ')[0]}` : ''}
           </p>
         </div>
 
-        {isPending ? (
+        {stage === ORDER_STAGES.PLACED ? (
           <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
             <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90" aria-hidden="true">
               <circle
@@ -101,14 +144,14 @@ const QueueCard = ({ order, isSelected, onClick }) => {
                 fill="none"
                 stroke="#F59E0B"
                 strokeWidth="3"
-                strokeDasharray="113"
-                strokeDashoffset="32"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
                 strokeLinecap="round"
-                className="animate-pulse"
+                className="transition-[stroke-dashoffset] duration-700"
               />
             </svg>
-            <span className="absolute tabular-nums text-[11px] font-bold text-fp-on-amber">
-              0:42
+            <span className="absolute tabular-nums text-[10px] font-bold text-fp-on-amber">
+              {formatCountdown(secsLeft)}
             </span>
           </div>
         ) : (
@@ -138,8 +181,11 @@ export const OrdersView = () => {
     orders,
     isOnline,
     earningsSummary,
-    advanceOrderStatus,
-    rejectOrder,
+    activeStaffRole,
+    activeRiderId,
+    setActiveStaffRole,
+    executeWorkflowMove,
+    updateOrderContact,
     toggleOnline,
     resetDemoData,
   } = useDashboard();
@@ -147,35 +193,69 @@ export const OrdersView = () => {
   const [queueTab, setQueueTab] = useState('live');
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const activeTrips = useMemo(
-    () =>
-      orders.filter(
-        (order) =>
-          order.status === ORDER_STATUS.PICKED_UP ||
-          order.status === ORDER_STATUS.ACCEPTED
-      ),
+  const roleProfile = getRoleProfile(activeStaffRole);
+
+  // Live 1s timer only while unconfirmed orders are waiting
+  const hasPlacedOrders = useMemo(
+    () => orders.some((o) => (o.stage ?? ORDER_STAGES.PLACED) === ORDER_STAGES.PLACED),
     [orders]
   );
+  useEffect(() => {
+    if (!hasPlacedOrders) return undefined;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasPlacedOrders]);
 
-  const pendingOrders = useMemo(
-    () => orders.filter((order) => order.status === ORDER_STATUS.PENDING),
-    [orders]
-  );
+  // Compute Needs You counts for every role badge in the team strip
+  const roleBadges = useMemo(() => {
+    const map = {};
+    for (const role of TEAM_ROLES) {
+      map[role.id] = orders.filter(
+        (order) => classifyQueueGroup(order, role.id, activeRiderId) === 'needs_you'
+      ).length;
+    }
+    return map;
+  }, [orders, activeRiderId]);
 
-  const completedOrders = useMemo(
-    () => orders.filter((order) => order.status === ORDER_STATUS.DELIVERED),
-    [orders]
-  );
+  // Ember 3-group queue for the active role (Needs You oldest-first!)
+  const { needsYouOrders, waitingOrders, completedOrders } = useMemo(() => {
+    const needsYou = [];
+    const waiting = [];
+    const completed = [];
+    for (const order of orders) {
+      const grp = classifyQueueGroup(order, activeStaffRole, activeRiderId);
+      if (grp === 'needs_you') needsYou.push(order);
+      else if (grp === 'waiting') waiting.push(order);
+      else completed.push(order);
+    }
+    needsYou.sort(
+      (a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime()
+    );
+    completed.sort(
+      (a, b) => new Date(b.deliveredAt ?? 0).getTime() - new Date(a.deliveredAt ?? 0).getTime()
+    );
+    return {
+      needsYouOrders: needsYou,
+      waitingOrders: waiting,
+      completedOrders: completed,
+    };
+  }, [orders, activeStaffRole, activeRiderId]);
 
   const liveQueue = useMemo(
-    () => [...activeTrips, ...pendingOrders],
-    [activeTrips, pendingOrders]
+    () => [...needsYouOrders, ...waitingOrders],
+    [needsYouOrders, waitingOrders]
   );
 
   const selectedOrder = useMemo(() => {
     const match = orders.find((order) => order.id === selectedOrderId);
-    if (match && (queueTab === 'completed' || match.status !== ORDER_STATUS.DELIVERED)) {
+    if (match && queueTab === 'completed') return match;
+    if (
+      match &&
+      match.stage !== ORDER_STAGES.DELIVERED &&
+      match.stage !== ORDER_STAGES.CANCELLED
+    ) {
       return match;
     }
     if (queueTab === 'live' && liveQueue.length > 0) return liveQueue[0];
@@ -206,6 +286,58 @@ export const OrdersView = () => {
 
   return (
     <div className="space-y-4">
+      {/* Live Ember Team Role Switcher Strip (walk one order across all 5 hands!) */}
+      <section
+        aria-label="Team workflow role switcher"
+        className="rounded-[16px] border border-fp-hairline bg-fp-card p-3 sm:p-3.5"
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-fp-muted">
+            <Users className="h-3.5 w-3.5 text-fp-crimson" aria-hidden="true" />
+            <span>Working as:</span>
+            <span className="text-fp-text">{roleProfile.person}</span>
+            <span className="text-fp-muted">({roleProfile.label})</span>
+          </p>
+          <p className="hidden text-[11px] text-fp-muted sm:block">
+            {roleProfile.desc}
+          </p>
+        </div>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+          {TEAM_ROLES.map((role) => {
+            const active = activeStaffRole === role.id;
+            const count = roleBadges[role.id] ?? 0;
+            return (
+              <button
+                key={role.id}
+                type="button"
+                onClick={() => {
+                  setActiveStaffRole(role.id);
+                  setQueueTab('live');
+                }}
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] font-semibold transition-all ${
+                  active
+                    ? 'border-fp-crimson bg-fp-crimson text-white shadow-sm'
+                    : 'border-fp-hairline bg-fp-surface text-fp-muted hover:border-fp-outline hover:text-fp-text'
+                }`}
+              >
+                <span>{role.shortLabel}</span>
+                {count > 0 ? (
+                  <span
+                    className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 tabular-nums text-[10px] font-bold ${
+                      active
+                        ? 'bg-white text-fp-crimson'
+                        : 'bg-fp-amber-tint text-fp-on-amber'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Compact Payout & Bonus hero card (mobile / tablet where header pill is hidden) */}
       <section className="rounded-[16px] border border-fp-crimson/35 bg-fp-crimson-tint p-4 xl:hidden">
         <div className="flex items-start justify-between gap-2">
@@ -218,7 +350,7 @@ export const OrdersView = () => {
             </p>
           </div>
           <span className="rounded-full border border-fp-hairline bg-fp-card px-2.5 py-1 text-[11px] font-semibold text-fp-text">
-            {activeTrips.length} Active · {completedOrders.length} Done
+            {needsYouOrders.length} Needs You · {completedOrders.length} Done
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between text-[11px] font-semibold">
@@ -240,7 +372,7 @@ export const OrdersView = () => {
       </section>
 
       {/* Offline guard banner */}
-      {!isOnline ? (
+      {!isOnline && activeStaffRole === 'delivery' ? (
         <section
           className="flex flex-col gap-3 rounded-[16px] border border-fp-crimson/40 bg-fp-crimson-tint p-3.5 sm:flex-row sm:items-center sm:justify-between"
           role="alert"
@@ -252,7 +384,7 @@ export const OrdersView = () => {
                 Shift paused — Offline
               </p>
               <p className="text-[12px] text-fp-on-crimson-tint/80">
-                New pending requests are paused. Active trips stay open.
+                Starting new pickups is paused. Active deliveries stay completable.
               </p>
             </div>
           </div>
@@ -266,19 +398,18 @@ export const OrdersView = () => {
         </section>
       ) : null}
 
-      {/* Split-screen Stitch Orders Layout (42% queue / 58% sticky route inspector) */}
+      {/* Split-screen Dispatch Console */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         {/* Left Queue Column */}
         <div className="min-w-0 space-y-3 lg:col-span-5">
-          {/* Pill Capsule Switcher: Live Queue (4) | Completed (6) */}
           <div
             role="tablist"
             aria-label="Order queue view"
-            className="grid grid-cols-2 rounded-full border border-fp-hairline bg-fp-card p-1"
+            className="sticky top-[152px] z-20 grid grid-cols-2 rounded-full border border-fp-hairline bg-fp-card/95 p-1 backdrop-blur-md sm:static sm:backdrop-blur-none"
           >
             {[
               { id: 'live', label: `Live Queue (${liveQueue.length})` },
-              { id: 'completed', label: `Completed (${completedOrders.length})` },
+              { id: 'completed', label: `Completed 24h (${completedOrders.length})` },
             ].map((tab) => {
               const active = queueTab === tab.id;
               return (
@@ -310,20 +441,53 @@ export const OrdersView = () => {
               <EmptyState
                 icon={PackageOpen}
                 title="Live queue is clear"
-                description="All shift orders are completed. Restore the demo shift or place a live order in crave to dispatch more."
-                actionLabel="Restore Live Shift"
+                description="All shift orders are completed. Start a new shift or place a new order in crave to continue dispatching."
+                actionLabel="Start New Shift"
                 onAction={resetDemoData}
               />
             ) : (
-              <div className="space-y-3">
-                {liveQueue.map((order) => (
-                  <QueueCard
-                    key={order.id}
-                    order={order}
-                    isSelected={selectedOrder?.id === order.id}
-                    onClick={() => handleSelectOrder(order.id)}
-                  />
-                ))}
+              <div className="space-y-4">
+                {needsYouOrders.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-fp-crimson">
+                      Needs You · {roleProfile.label} ({needsYouOrders.length})
+                    </p>
+                    {needsYouOrders.map((order) => (
+                      <QueueCard
+                        key={order.id}
+                        order={order}
+                        isNeedsYou
+                        nowMs={nowMs}
+                        isSelected={selectedOrder?.id === order.id}
+                        onClick={() => handleSelectOrder(order.id)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-fp-hairline bg-fp-card/50 px-4 py-3 text-center text-[12px] text-fp-muted">
+                    Nothing waiting directly on{' '}
+                    <span className="font-bold text-fp-text">{roleProfile.person}</span>.
+                    Switch roles above to move orders forward!
+                  </div>
+                )}
+
+                {waitingOrders.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-fp-muted">
+                      Waiting on Others ({waitingOrders.length})
+                    </p>
+                    {waitingOrders.map((order) => (
+                      <QueueCard
+                        key={order.id}
+                        order={order}
+                        isNeedsYou={false}
+                        nowMs={nowMs}
+                        isSelected={selectedOrder?.id === order.id}
+                        onClick={() => handleSelectOrder(order.id)}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             )
           ) : completedOrders.length === 0 ? (
@@ -334,45 +498,63 @@ export const OrdersView = () => {
             />
           ) : (
             <div className="space-y-2.5">
-              {completedOrders.map((order) => (
-                <button
-                  key={order.id}
-                  type="button"
-                  onClick={() => handleSelectOrder(order.id)}
-                  className={`flex min-h-[68px] w-full min-w-0 items-center justify-between gap-3 rounded-[16px] border px-3.5 py-2.5 text-left transition-colors ${
-                    selectedOrder?.id === order.id
-                      ? 'border-fp-emerald/50 bg-[#151A22]'
-                      : 'border-fp-hairline bg-fp-card hover:border-fp-outline/70'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <img
-                      src={getOrderThumbnail(order.restaurantName)}
-                      alt={order.restaurantName}
-                      className="h-11 w-11 shrink-0 rounded-[10px] object-cover ring-1 ring-fp-hairline"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-bold text-fp-text">
-                        {order.restaurantName}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-fp-muted">
-                        <span className="tabular-nums">
-                          {formatTime(order.deliveredAt)}
-                        </span>
-                        {order.rating ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-fp-emerald-tint px-1.5 py-0.5 tabular-nums text-[10px] font-bold text-fp-on-emerald">
-                            {order.rating.toFixed(1)}
-                            <Star className="h-2.5 w-2.5 fill-fp-on-emerald" />
+              {completedOrders.map((order) => {
+                const isCancelled = order.stage === ORDER_STAGES.CANCELLED;
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => handleSelectOrder(order.id)}
+                    className={`flex min-h-[68px] w-full min-w-0 items-center justify-between gap-3 rounded-[16px] border px-3.5 py-2.5 text-left transition-colors ${
+                      selectedOrder?.id === order.id
+                        ? 'border-fp-emerald/50 bg-fp-emerald-tint/60 dark:bg-[#151A22]'
+                        : 'border-fp-hairline bg-fp-card hover:border-fp-outline/70'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={getOrderThumbnail(order.restaurantName)}
+                        alt={order.restaurantName}
+                        className="h-11 w-11 shrink-0 rounded-[10px] object-cover ring-1 ring-fp-hairline"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-bold text-fp-text">
+                          {order.restaurantName}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fp-muted">
+                          <span className="tabular-nums">
+                            {formatTime(order.deliveredAt)}
                           </span>
-                        ) : null}
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                              isCancelled
+                                ? 'bg-fp-crimson-tint text-fp-on-crimson-tint'
+                                : isCashPayment(order)
+                                  ? 'bg-fp-amber-tint text-fp-on-amber'
+                                  : 'bg-fp-high text-fp-muted'
+                            }`}
+                          >
+                            {isCancelled
+                              ? 'Cancelled'
+                              : isCashPayment(order)
+                                ? 'Cash Paid'
+                                : 'Paid'}
+                          </span>
+                          {order.rating ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-fp-emerald-tint px-1.5 py-0.5 tabular-nums text-[10px] font-bold text-fp-on-emerald">
+                              {order.rating.toFixed(1)}
+                              <Star className="h-2.5 w-2.5 fill-fp-on-emerald" />
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="shrink-0 tabular-nums text-[15px] font-bold text-fp-text">
-                    {formatCurrency(getOrderPayout(order))}
-                  </span>
-                </button>
-              ))}
+                    <span className="shrink-0 tabular-nums text-[15px] font-bold text-fp-text">
+                      {isCancelled ? '—' : formatCurrency(getOrderPayout(order))}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -381,9 +563,12 @@ export const OrdersView = () => {
         <div className="hidden lg:sticky lg:top-24 lg:col-span-7 lg:block">
           <OrderInspector
             order={selectedOrder}
+            allOrders={orders}
+            activeRole={activeStaffRole}
+            activeRiderId={activeRiderId}
             isOnline={isOnline}
-            onAdvance={advanceOrderStatus}
-            onReject={rejectOrder}
+            onExecuteMove={executeWorkflowMove}
+            onUpdateContact={updateOrderContact}
           />
         </div>
       </div>
@@ -413,12 +598,12 @@ export const OrdersView = () => {
               <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-fp-outline" />
               <OrderInspector
                 order={selectedOrder}
+                allOrders={orders}
+                activeRole={activeStaffRole}
+                activeRiderId={activeRiderId}
                 isOnline={isOnline}
-                onAdvance={advanceOrderStatus}
-                onReject={(id) => {
-                  rejectOrder(id);
-                  setMobileSheetOpen(false);
-                }}
+                onExecuteMove={executeWorkflowMove}
+                onUpdateContact={updateOrderContact}
                 onClose={() => setMobileSheetOpen(false)}
               />
             </motion.div>

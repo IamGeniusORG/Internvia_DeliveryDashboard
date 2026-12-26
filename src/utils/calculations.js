@@ -4,6 +4,7 @@ import {
   ORDER_FILTERS,
   ORDER_STATUS,
 } from '@/utils/constants';
+import { isCashPayment } from '@/shared/orderWorkflow';
 
 export const getOrderPayout = (order) =>
   (order?.baseFare ?? 0) + (order?.tip ?? 0);
@@ -81,7 +82,7 @@ export const calculateIncentiveState = (completedCount) => {
   };
 };
 
-export const calculateEarningsSummary = (orders) => {
+export const calculateEarningsSummary = (orders, weeklyEarnings = []) => {
   const deliveredOrders = orders.filter(
     (order) => order.status === ORDER_STATUS.DELIVERED
   );
@@ -99,12 +100,44 @@ export const calculateEarningsSummary = (orders) => {
     0
   );
 
+  let cashCollected = 0;
+  let digitalCollected = 0;
+  let cashOrdersCount = 0;
+  let digitalOrdersCount = 0;
+
+  for (const order of deliveredOrders) {
+    const payout = getOrderPayout(order);
+    if (isCashPayment(order)) {
+      cashCollected += payout;
+      cashOrdersCount += 1;
+    } else {
+      digitalCollected += payout;
+      digitalOrdersCount += 1;
+    }
+  }
+
+  const yesterdayEntry =
+    Array.isArray(weeklyEarnings) && weeklyEarnings.length > 0
+      ? weeklyEarnings[weeklyEarnings.length - 1]
+      : null;
+  const yesterdayPayout = yesterdayEntry?.payout ?? 0;
+  const deltaVsYesterdayPct =
+    yesterdayPayout > 0
+      ? Math.round(((totalPayout - yesterdayPayout) / yesterdayPayout) * 100)
+      : null;
+
   return {
     completedCount,
     baseFare,
     tips,
     ...incentive,
     totalPayout,
+    cashCollected,
+    digitalCollected,
+    cashOrdersCount,
+    digitalOrdersCount,
+    yesterdayPayout,
+    deltaVsYesterdayPct,
     totalDistanceKm: Number(totalDistanceKm.toFixed(1)),
     avgPayoutPerOrder:
       completedCount > 0 ? Math.round(totalPayout / completedCount) : 0,
@@ -202,6 +235,37 @@ export const calculatePartnerMetrics = (
     });
   }
 
+  const feedbackSummary = [];
+  if (ratedOrders.length > 0) {
+    const fiveStarCount = ratedOrders.filter((order) => order.rating >= 4.9).length;
+    feedbackSummary.push({
+      id: 'avg-stars',
+      label: `${customerRating.toFixed(1)} avg · ${ratedOrders.length} rated`,
+      tone: 'amber',
+    });
+    if (fiveStarCount > 0) {
+      feedbackSummary.push({
+        id: 'five-star',
+        label: `${fiveStarCount} top-rated drop-offs`,
+        tone: 'emerald',
+      });
+    }
+  }
+  if (timedOrders.length > 0) {
+    feedbackSummary.push({
+      id: 'on-time-streak',
+      label: `${onTimeCount}/${timedOrders.length} beat ETA`,
+      tone: onTimeRate >= 80 ? 'emerald' : 'amber',
+    });
+  }
+  if (acceptedOrDoneCount > 0) {
+    feedbackSummary.push({
+      id: 'accept-health',
+      label: `${acceptanceRate}% acceptance`,
+      tone: acceptanceRate >= 80 ? 'emerald' : 'crimson',
+    });
+  }
+
   return {
     customerRating,
     ratedCount: ratedOrders.length,
@@ -215,6 +279,7 @@ export const calculatePartnerMetrics = (
     rejectedCount,
     acceptedOrDoneCount,
     badges,
+    feedbackSummary,
   };
 };
 

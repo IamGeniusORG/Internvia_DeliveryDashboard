@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertCircle,
+  Bike,
   CheckCircle2,
   CreditCard,
   Minus,
@@ -28,6 +30,7 @@ export const CartDrawer = ({
   cart,
   user,
   selectedZone,
+  kitchenOpen = true,
   onUpdateQty,
   onClearCart,
   onPlaceOrder,
@@ -43,8 +46,15 @@ export const CartDrawer = ({
     `Block B, ${selectedZone.name}`
   );
   const [placedOrder, setPlacedOrder] = useState(null);
+  const attemptKeyRef = useRef(null);
 
   const totals = calculateCartTotals(cart.items, appliedCode, tip);
+  const freeDeliveryTarget = 499;
+  const amountForFreeDelivery = Math.max(0, freeDeliveryTarget - totals.subtotal);
+  const freeDeliveryPct = Math.min(
+    100,
+    Math.round((totals.subtotal / freeDeliveryTarget) * 100)
+  );
 
   const handleApplyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
@@ -67,14 +77,20 @@ export const CartDrawer = ({
 
   const handleSubmitOrder = (event) => {
     event.preventDefault();
+    if (!kitchenOpen || placedOrder) return;
+    if (!attemptKeyRef.current) {
+      attemptKeyRef.current = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
     const order = onPlaceOrder({
       customerName: customerName.trim() || user?.name || 'Guest Diner',
       dropoffAddress: dropoffAddress.trim() || selectedZone.name,
       couponCode: appliedCode,
       tip,
       paymentMethod,
+      idempotencyKey: attemptKeyRef.current,
     });
     if (order) {
+      attemptKeyRef.current = null;
       setPlacedOrder(order);
     }
   };
@@ -84,14 +100,14 @@ export const CartDrawer = ({
       onClose={onClose}
       className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm"
     >
-      <SlideDrawer className="flex h-full w-full max-w-md flex-col bg-slate-50 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+      <SlideDrawer className="flex h-full w-full max-w-md flex-col bg-slate-50 shadow-2xl dark:bg-[#0B0D12] dark:text-slate-100">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 dark:border-white/[0.08] dark:bg-[#13161F]">
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-bold italic tracking-tight text-slate-900">
+            <h2 className="font-display text-xl font-bold italic tracking-tight text-slate-900 dark:text-white">
               {placedOrder ? '✦ Order Confirmed!' : 'Your Cart ✦'}
             </h2>
             {!placedOrder && cart.restaurantName ? (
-              <p className="truncate text-xs text-slate-500">
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                 From {cart.restaurantName}
               </p>
             ) : null}
@@ -102,7 +118,7 @@ export const CartDrawer = ({
                 type="button"
                 onClick={onClearCart}
                 aria-label="Clear cart"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -111,7 +127,7 @@ export const CartDrawer = ({
               type="button"
               onClick={onClose}
               aria-label="Close cart"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -125,24 +141,24 @@ export const CartDrawer = ({
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: 'spring', stiffness: 280, damping: 16 }}
-              className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"
+              className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-1 dark:ring-emerald-500/30"
             >
               <CheckCircle2 className="h-11 w-11" />
             </motion.span>
-            <h3 className="mt-5 text-2xl font-black text-slate-900">
+            <h3 className="mt-5 text-2xl font-black text-slate-900 dark:text-white">
               Congratulations!
             </h3>
-            <p className="mt-2 max-w-xs text-sm text-slate-600">
-              Your live order <span className="font-bold text-brand">{placedOrder.id}</span>{' '}
+            <p className="mt-2 max-w-xs text-sm text-slate-600 dark:text-slate-300">
+              Your live order <span className="font-bold text-brand dark:text-rose-400">{placedOrder.id}</span>{' '}
               is now streaming to <strong>Chef Studio</strong> &amp; the{' '}
               <strong>FleetPulse Rider Dashboard</strong>.
             </p>
-            <div className="mt-5 w-full rounded-2xl border border-slate-200 bg-white p-4 text-left text-xs">
-              <p className="font-bold text-slate-900">{placedOrder.restaurantName}</p>
-              <p className="mt-1 text-slate-500">{placedOrder.orderSummary}</p>
-              <div className="mt-3 flex justify-between border-t border-slate-100 pt-2 font-bold">
-                <span>ETA</span>
-                <span className="text-emerald-700">
+            <div className="mt-5 w-full rounded-2xl border border-slate-200 bg-white p-4 text-left text-xs dark:border-white/[0.08] dark:bg-[#13161F]">
+              <p className="font-bold text-slate-900 dark:text-white">{placedOrder.restaurantName}</p>
+              <p className="mt-1 text-slate-500 dark:text-slate-400">{placedOrder.orderSummary}</p>
+              <div className="mt-3 flex justify-between border-t border-slate-100 pt-2 font-bold dark:border-white/[0.08]">
+                <span className="dark:text-slate-300">ETA</span>
+                <span className="text-emerald-700 dark:text-emerald-400">
                   {placedOrder.estimatedMins} mins
                 </span>
               </div>
@@ -157,13 +173,13 @@ export const CartDrawer = ({
           </div>
         ) : cart.items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-white text-slate-400 shadow-sm">
+            <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-white text-slate-400 shadow-sm dark:border dark:border-white/[0.08] dark:bg-[#13161F]">
               <ShoppingBag className="h-8 w-8" aria-hidden="true" />
             </span>
-            <h3 className="mt-4 text-base font-bold text-slate-900">
+            <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
               Your cart is empty
             </h3>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Add dishes from any restaurant to place a real-time order linked
               directly to Chef Studio &amp; Rider Portal.
             </p>
@@ -181,24 +197,67 @@ export const CartDrawer = ({
             className="flex flex-1 flex-col overflow-hidden"
           >
             <div className="flex-1 space-y-4 overflow-y-auto p-4">
+              {/* Kitchen closed guard banner */}
+              {!kitchenOpen ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Kitchen is closed for tonight. Reopen the switch inside{' '}
+                    <strong>Chef Studio</strong> to place live orders.
+                  </span>
+                </div>
+              ) : null}
+
+              {/* Free-Delivery Progress Bar */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[#13161F]">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
+                    <Bike className="h-4 w-4 text-brand" aria-hidden="true" />
+                    {amountForFreeDelivery === 0 ? (
+                      <span className="text-emerald-700 dark:text-emerald-400">Free delivery unlocked!</span>
+                    ) : (
+                      <span>
+                        Add <strong>{formatCurrency(amountForFreeDelivery)}</strong> more for free delivery
+                      </span>
+                    )}
+                  </span>
+                  <span className="tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                    {freeDeliveryPct}%
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${freeDeliveryPct}%` }}
+                    transition={{ duration: 0.35 }}
+                    className={`h-full rounded-full ${
+                      amountForFreeDelivery === 0 ? 'bg-emerald-500' : 'bg-brand'
+                    }`}
+                  />
+                </div>
+              </div>
+
               {/* Items */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <ul className="divide-y divide-slate-100">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
+                <ul className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {cart.items.map((item) => (
                     <li
                       key={item.id}
                       className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
                           {item.name}
                         </p>
-                        <p className="tabular-nums text-xs text-slate-500">
+                        <p className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
                           {formatCurrency(item.price)} each
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <div className="inline-flex h-8 items-center rounded-lg border border-brand/30 bg-brand-soft text-brand">
+                        <div className="inline-flex h-8 items-center rounded-lg border border-brand/30 bg-brand-soft text-brand dark:border-brand/40 dark:bg-brand/15 dark:text-rose-300">
                           <button
                             type="button"
                             onClick={() => onUpdateQty(item.id, -1)}
@@ -219,7 +278,7 @@ export const CartDrawer = ({
                             <Plus className="h-3 w-3" />
                           </button>
                         </div>
-                        <span className="min-w-[48px] text-right tabular-nums text-sm font-bold text-slate-900">
+                        <span className="min-w-[48px] text-right tabular-nums text-sm font-bold text-slate-900 dark:text-white">
                           {formatCurrency(item.price * item.quantity)}
                         </span>
                       </div>
@@ -229,9 +288,9 @@ export const CartDrawer = ({
               </div>
 
               {/* Coupon */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <Tag className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                  <Tag className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" aria-hidden="true" />
                   Apply Promo Code
                 </p>
                 <div className="mt-2.5 flex gap-2">
@@ -243,23 +302,23 @@ export const CartDrawer = ({
                       setCouponError('');
                     }}
                     placeholder="SAVE100 / WELCOME30"
-                    className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold uppercase tracking-wide outline-none focus:border-brand focus:bg-white"
+                    className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold uppercase tracking-wide text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
                   />
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="min-h-[40px] rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800"
+                    className="min-h-[40px] rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 dark:bg-brand dark:hover:bg-brand-hover"
                   >
                     Apply
                   </button>
                 </div>
                 {totals.appliedCoupon ? (
-                  <p className="mt-2 text-xs font-semibold text-emerald-700">
+                  <p className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     ✓ {totals.appliedCoupon.code} applied — saved{' '}
                     {formatCurrency(totals.discount)}!
                   </p>
                 ) : couponError ? (
-                  <p className="mt-2 text-xs font-medium text-rose-600">
+                  <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
                     {couponError}
                   </p>
                 ) : (
@@ -272,7 +331,7 @@ export const CartDrawer = ({
                           setCouponInput(code);
                           setCouponError('');
                         }}
-                        className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
+                        className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-1 dark:ring-sky-500/25 dark:hover:bg-sky-500/25"
                       >
                         {code}
                       </button>
@@ -282,8 +341,8 @@ export const CartDrawer = ({
               </div>
 
               {/* Payment method + delivery details */}
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs font-bold text-slate-800">
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
                   Payment Method
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -296,8 +355,8 @@ export const CartDrawer = ({
                         onClick={() => setPaymentMethod(id)}
                         className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors ${
                           selected
-                            ? 'border-brand bg-brand-soft text-brand'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-300 dark:hover:bg-[#232838]'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -312,7 +371,7 @@ export const CartDrawer = ({
                   value={customerName}
                   onChange={(event) => setCustomerName(event.target.value)}
                   placeholder="Your name (optional)"
-                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-brand focus:bg-white"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
                 />
                 <input
                   type="text"
@@ -320,10 +379,10 @@ export const CartDrawer = ({
                   onChange={(event) => setDropoffAddress(event.target.value)}
                   placeholder="Drop-off address"
                   required
-                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-brand focus:bg-white"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
                 />
                 <div>
-                  <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                  <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     Tip your delivery partner
                   </p>
                   <div className="grid grid-cols-4 gap-2">
@@ -334,8 +393,8 @@ export const CartDrawer = ({
                         onClick={() => setTip(amount)}
                         className={`min-h-[36px] rounded-xl border text-xs font-bold tabular-nums transition-colors ${
                           tip === amount
-                            ? 'border-brand bg-brand-soft text-brand'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#1B1F2B] dark:text-slate-300 dark:hover:bg-[#232838]'
                         }`}
                       >
                         {amount === 0 ? 'None' : `₹${amount}`}
@@ -346,42 +405,42 @@ export const CartDrawer = ({
               </div>
 
               {/* Bill */}
-              <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
-                <div className="flex justify-between text-slate-600">
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-white/[0.08] dark:bg-[#13161F]">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>Item total</span>
                   <span className="tabular-nums font-semibold">
                     {formatCurrency(totals.subtotal)}
                   </span>
                 </div>
                 {totals.discount > 0 ? (
-                  <div className="flex justify-between text-emerald-700">
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
                     <span>Promo discount ({totals.appliedCoupon?.code})</span>
                     <span className="tabular-nums font-bold">
                       -{formatCurrency(totals.discount)}
                     </span>
                   </div>
                 ) : null}
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>Delivery fee</span>
                   <span className="tabular-nums font-semibold">
                     {totals.deliveryFee === 0 ? 'FREE' : formatCurrency(totals.deliveryFee)}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>GST &amp; charges (5%)</span>
                   <span className="tabular-nums font-semibold">
                     {formatCurrency(totals.taxes)}
                   </span>
                 </div>
                 {totals.tip > 0 ? (
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Partner tip</span>
                     <span className="tabular-nums font-semibold">
                       {formatCurrency(totals.tip)}
                     </span>
                   </div>
                 ) : null}
-                <div className="flex justify-between border-t border-slate-100 pt-2.5 text-sm font-extrabold text-slate-900">
+                <div className="flex justify-between border-t border-slate-100 pt-2.5 text-sm font-extrabold text-slate-900 dark:border-white/[0.08] dark:text-white">
                   <span>To Pay</span>
                   <span className="tabular-nums">
                     {formatCurrency(totals.grandTotal)}
@@ -390,7 +449,7 @@ export const CartDrawer = ({
               </div>
             </div>
 
-            <div className="border-t border-slate-200 bg-white p-4">
+            <div className="border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
               <button
                 type="submit"
                 className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover"

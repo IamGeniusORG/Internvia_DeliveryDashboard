@@ -15,7 +15,7 @@ import { ShareCardModal } from '@/components/ui/ShareCardModal';
 import { PageTransition } from '@/components/ui/MotionPrimitives';
 
 const DashboardContent = () => {
-  const { appMode, activeTab } = useDashboard();
+  const { appMode, activeTab, theme } = useDashboard();
 
   useEffect(() => {
     const titles = {
@@ -66,7 +66,7 @@ const DashboardContent = () => {
           </PageTransition>
         )}
       </AnimatePresence>
-      {appMode !== APP_MODES.PARTNER ? <ToastContainer /> : null}
+      {appMode !== APP_MODES.PARTNER ? <ToastContainer dark={theme === 'dark'} /> : null}
       <ShareCardModal />
     </>
   );

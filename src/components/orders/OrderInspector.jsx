@@ -1,45 +1,146 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
+  AlertTriangle,
+  Banknote,
+  Bike,
   CheckCircle2,
+  CheckSquare,
+  ExternalLink,
   Navigation,
+  Pencil,
   Phone,
+  Square,
   X,
 } from 'lucide-react';
 import {
-  ORDER_ACTION_LABELS,
-  ORDER_STATUS,
-  ORDER_STATUS_SEQUENCE,
-} from '@/utils/constants';
+  canEditOrderContact,
+  computeOrderEtaMins,
+  getAllowedMoves,
+  getPaymentLabel,
+  getRiderById,
+  getRiderLoadList,
+  isCashPayment,
+  ORDER_STAGES,
+  STAGE_LABELS,
+} from '@/shared/orderWorkflow';
 import { getOrderPayout } from '@/utils/calculations';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import { formatCurrency, formatTime } from '@/utils/formatters';
+import { getOrderCoordinates } from '@/utils/geo';
+import { buildGoogleMapsUrl } from '@/utils/routing';
+import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { RouteMap } from '@/components/orders/RouteMap';
 import { FullScreenMapModal } from '@/components/orders/FullScreenMapModal';
+import { OrderTimeline } from '@/components/orders/OrderTimeline';
+import { RiderPicker } from '@/components/orders/RiderPicker';
+
+const PIPELINE_STEPS = [
+  { id: ORDER_STAGES.PLACED, label: 'Placed' },
+  { id: ORDER_STAGES.CONFIRMED, label: 'Confirmed' },
+  { id: ORDER_STAGES.PACKED, label: 'Packed' },
+  { id: ORDER_STAGES.ASSIGNED, label: 'Assigned' },
+  { id: ORDER_STAGES.PICKED_UP, label: 'Picked Up' },
+  { id: ORDER_STAGES.DELIVERED, label: 'Delivered' },
+];
 
 export const OrderInspector = ({
   order,
+  allOrders = [],
+  activeRole = 'delivery',
+  activeRiderId = 'rider-tanmay',
   isOnline,
-  onAdvance,
-  onReject,
+  onExecuteMove,
+  onUpdateContact,
   onClose,
 }) => {
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [sharedGps, setSharedGps] = useState(null);
+  const [riderPickerOpen, setRiderPickerOpen] = useState(false);
+  const [packedChecks, setPackedChecks] = useState({});
+  const [editingContact, setEditingContact] = useState(false);
+  const [draftAddress, setDraftAddress] = useState('');
+  const [draftPhone, setDraftPhone] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+
+  const cancelConfirm = useConfirmTap(() => {
+    if (order) onExecuteMove(order.id, ORDER_STAGES.CANCELLED);
+  }, 3000);
+
+  const orderId = order?.id;
+  const { reset: resetCancelConfirm } = cancelConfirm;
+  useEffect(() => {
+    resetCancelConfirm();
+    setEditingContact(false);
+    setPackedChecks({});
+  }, [orderId, resetCancelConfirm]);
+
+  const coords = useMemo(
+    () => (order ? getOrderCoordinates(order) : null),
+    [order]
+  );
+
+  const ridersSorted = useMemo(() => getRiderLoadList(allOrders), [allOrders]);
 
   if (!order) return null;
 
-  const isPending = order.status === ORDER_STATUS.PENDING;
-  const isDelivered = order.status === ORDER_STATUS.DELIVERED;
-  const acceptBlocked = isPending && !isOnline;
+  const stage = order.stage ?? ORDER_STAGES.PLACED;
+  const isDelivered = stage === ORDER_STAGES.DELIVERED;
+  const isCancelled = stage === ORDER_STAGES.CANCELLED;
+  const isCod = isCashPayment(order);
+  const cashDue = isCod && order.paymentStatus !== 'paid' && !isCancelled;
+  const codAmount = order.customerPaid ?? getOrderPayout(order);
   const totalPayout = getOrderPayout(order);
-  const actionLabel = ORDER_ACTION_LABELS[order.status];
   const thumb = getOrderThumbnail(order.restaurantName);
-  const currentIdx = ORDER_STATUS_SEQUENCE.indexOf(order.status);
+  const pipelineIdx = PIPELINE_STEPS.findIndex((step) => step.id === stage);
+  const assignedRider = getRiderById(order.assignedRiderId);
+  const etaMins = computeOrderEtaMins(order);
+  const lineItems = Array.isArray(order.lineItems) ? order.lineItems : [];
+  const packedCount = lineItems.filter((item) => packedChecks[item.id]).length;
+  const showChecklist =
+    (activeRole === 'packer' || activeRole === 'admin') &&
+    (stage === ORDER_STAGES.CONFIRMED || stage === ORDER_STAGES.PACKED);
+  const canEditContact = canEditOrderContact(order, activeRole);
+
+  const allowedMoves = getAllowedMoves(order, activeRole, activeRiderId, isOnline);
+  const primaryMoves = allowedMoves.filter((m) => !m.danger);
+  const cancelMove = allowedMoves.find((m) => m.danger);
+
+  const telHref = order.contactPhone
+    ? `tel:${order.contactPhone.replace(/[^\d+]/g, '')}`
+    : null;
+  const mapsUrl = coords
+    ? buildGoogleMapsUrl(coords.pickup, coords.dropoff)
+    : null;
+
+  const openContactEditor = () => {
+    setDraftAddress(order.dropoffAddress || '');
+    setDraftPhone(order.contactPhone || '');
+    setDraftNote(order.deliveryNote || '');
+    setEditingContact(true);
+  };
+
+  const handleSaveContact = (event) => {
+    event.preventDefault();
+    const ok = onUpdateContact?.(order.id, {
+      dropoffAddress: draftAddress,
+      contactPhone: draftPhone,
+      deliveryNote: draftNote,
+    });
+    if (ok) setEditingContact(false);
+  };
+
+  const handleMoveClick = (move) => {
+    if (move.requiresRider) {
+      setRiderPickerOpen(true);
+      return;
+    }
+    onExecuteMove(order.id, move.to);
+  };
 
   return (
     <div className="overflow-hidden rounded-[16px] border border-fp-hairline bg-fp-card">
-      {/* Edge-to-edge animated dark route map */}
+      {/* Edge-to-edge animated dark route map (with offline SVG fallback) */}
       <div className="relative">
         <RouteMap
           order={order}
@@ -53,7 +154,7 @@ export const OrderInspector = ({
             type="button"
             onClick={onClose}
             aria-label="Close trip inspector"
-            className="absolute right-3 top-12 flex h-8 w-8 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface/90 text-fp-text backdrop-blur-md"
+            className="absolute right-3 top-12 flex h-10 w-10 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface/90 text-fp-text backdrop-blur-md"
           >
             <X className="h-4 w-4" />
           </button>
@@ -61,54 +162,209 @@ export const OrderInspector = ({
       </div>
 
       <div className="space-y-4 p-4 sm:p-5">
-        {/* Restaurant header + Call / Navigate icons + Trip Payout */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+        {/* Restaurant header + Trip Payout */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <img
               src={thumb}
               alt={order.restaurantName}
               className="h-12 w-12 shrink-0 rounded-[12px] object-cover ring-1 ring-fp-hairline"
             />
             <div className="min-w-0">
-              <h2 className="truncate text-[16px] font-bold text-fp-text">
-                {order.restaurantName}
-              </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="truncate text-[16px] font-bold text-fp-text">
+                  {order.restaurantName}
+                </h2>
+                <span className="rounded-full border border-fp-hairline bg-fp-high px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fp-amber">
+                  {STAGE_LABELS[stage] ?? order.status}
+                </span>
+              </div>
               <p className="truncate text-[12px] text-fp-muted">
                 <span className="tabular-nums">#{order.id}</span> · {order.customerName}
+                {etaMins > 0 ? ` · ~${etaMins}m ETA` : ''}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              aria-label={`Call ${order.customerName}`}
-              title={`Call ${order.customerName}`}
-              className="hidden h-9 w-9 items-center justify-center rounded-full border border-fp-hairline bg-fp-high text-fp-muted transition-colors hover:text-fp-text sm:flex"
-            >
-              <Phone className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setFullMapOpen(true)}
-              aria-label="Open fullscreen route navigation"
-              title="Open fullscreen route navigation"
-              className="hidden h-9 w-9 items-center justify-center rounded-full border border-fp-crimson/35 bg-fp-crimson-tint text-fp-crimson transition-colors hover:bg-fp-crimson hover:text-white sm:flex"
-            >
-              <Navigation className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <div className="pl-1 text-right">
-              <p className="text-[10px] font-medium text-fp-muted">Trip Payout</p>
-              <p className="tabular-nums text-[20px] font-bold leading-tight text-fp-text">
-                {formatCurrency(totalPayout)}
-              </p>
-            </div>
+          <div className="shrink-0 pl-1 text-right">
+            <p className="text-[10px] font-medium text-fp-muted">Trip Payout</p>
+            <p className="tabular-nums text-[20px] font-bold leading-tight text-fp-text">
+              {formatCurrency(totalPayout)}
+            </p>
           </div>
         </div>
 
-        {/* Two-column details: Pickup/Drop-off + Order Items box (matches Stitch desktop screen) */}
+        {/* 6-Stage Ember Workflow Pipeline */}
+        <div className="grid grid-cols-6 gap-1">
+          {PIPELINE_STEPS.map((step, index) => {
+            const done = !isCancelled && index <= pipelineIdx;
+            const current = !isCancelled && index === pipelineIdx;
+            return (
+              <div key={step.id} className="min-w-0">
+                <div
+                  className={`h-1.5 w-full rounded-full transition-colors duration-250 ${
+                    isCancelled
+                      ? 'bg-fp-crimson/35'
+                      : done
+                        ? 'bg-fp-emerald'
+                        : 'bg-fp-high'
+                  }`}
+                />
+                <p
+                  className={`mt-1 truncate text-center text-[9px] font-semibold sm:text-[10px] ${
+                    current
+                      ? 'text-fp-emerald'
+                      : done
+                        ? 'text-fp-text'
+                        : 'text-fp-muted'
+                  }`}
+                >
+                  {step.label}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Contact & Maps action row — visible on BOTH mobile & desktop (>= 44px touch targets) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {telHref ? (
+            <a
+              href={telHref}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] border border-fp-hairline bg-fp-high px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-emerald/45 hover:text-fp-emerald"
+            >
+              <Phone className="h-4 w-4 shrink-0 text-fp-emerald" aria-hidden="true" />
+              <span className="truncate">Call {order.customerName.split(' ')[0]}</span>
+            </a>
+          ) : null}
+          {mapsUrl ? (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-fp-hairline bg-fp-high px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-crimson/45 hover:text-fp-crimson dark:hover:text-white"
+            >
+              <Navigation className="h-4 w-4 shrink-0 text-fp-crimson" aria-hidden="true" />
+              <span className="truncate">Open in Maps</span>
+              <ExternalLink className="h-3 w-3 shrink-0 opacity-65" aria-hidden="true" />
+            </a>
+          ) : null}
+          {canEditContact && !editingContact ? (
+            <button
+              type="button"
+              onClick={openContactEditor}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[12px] border border-fp-amber/35 bg-fp-amber-tint px-3 text-[12px] font-semibold text-fp-on-amber hover:bg-fp-amber/25"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Edit Contact</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* Inline Call Center Contact Editor */}
+        {editingContact ? (
+          <form
+            onSubmit={handleSaveContact}
+            className="space-y-2.5 rounded-[12px] border border-fp-amber/35 bg-fp-surface p-3.5"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-fp-amber">
+              Call Center · Edit Address / Phone
+            </p>
+            <input
+              type="text"
+              value={draftAddress}
+              onChange={(event) => setDraftAddress(event.target.value)}
+              placeholder="Drop-off street address"
+              className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                type="text"
+                value={draftPhone}
+                onChange={(event) => setDraftPhone(event.target.value)}
+                placeholder="Customer phone"
+                className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+              />
+              <input
+                type="text"
+                value={draftNote}
+                onChange={(event) => setDraftNote(event.target.value)}
+                placeholder="Delivery note (buzzer/gate)"
+                className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingContact(false)}
+                className="min-h-[36px] rounded-xl border border-fp-hairline px-3 text-xs font-semibold text-fp-muted hover:text-fp-text"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="min-h-[36px] rounded-xl bg-fp-amber px-4 text-xs font-bold text-slate-950 hover:bg-amber-400"
+              >
+                Save Update
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {/* COD Cash Collection Banner */}
+        <div
+          className={`flex items-center justify-between gap-3 rounded-[12px] border px-3.5 py-2.5 text-[12px] font-semibold ${
+            isCancelled
+              ? 'border-fp-crimson/35 bg-fp-crimson-tint text-fp-on-crimson-tint'
+              : cashDue
+                ? 'border-fp-amber/40 bg-fp-amber-tint text-fp-on-amber'
+                : 'border-fp-emerald/30 bg-fp-emerald-tint/70 text-fp-on-emerald'
+          }`}
+        >
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Banknote className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {isCancelled
+                ? 'Order cancelled — no collection due'
+                : cashDue
+                  ? `Collect ${formatCurrency(codAmount)} in cash on delivery`
+                  : isCod
+                    ? `Cash collected · ${formatCurrency(codAmount)} paid`
+                    : `Paid online via ${getPaymentLabel(order)}`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+            {isCancelled ? 'Cancelled' : cashDue ? 'COD Due' : 'Paid'}
+          </span>
+        </div>
+
+        {/* Assigned Rider Card */}
+        {assignedRider ? (
+          <div className="flex items-center justify-between gap-3 rounded-[12px] border border-fp-hairline bg-fp-surface px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-fp-emerald-tint text-[11px] font-bold text-fp-on-emerald">
+                {assignedRider.initials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-bold text-fp-text">
+                  {assignedRider.name}
+                  {assignedRider.isCurrentUser ? ' (You)' : ''}
+                </p>
+                <p className="truncate text-[11px] text-fp-muted">
+                  Assigned Rider · {assignedRider.vehicle}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fp-emerald-tint px-2.5 py-1 text-[10px] font-bold text-fp-on-emerald">
+              <Bike className="h-3 w-3" aria-hidden="true" />
+              On Trip
+            </span>
+          </div>
+        ) : null}
+
+        {/* Two-column details: Pickup/Drop-off + Items / Packer Checklist */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-          <div className="space-y-3 sm:col-span-7">
+          <div className="space-y-3 sm:col-span-6">
             <div className="flex min-w-0 items-start gap-2.5">
               <span
                 className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-fp-emerald"
@@ -131,53 +387,75 @@ export const OrderInspector = ({
                 <p className="text-[13px] font-medium text-fp-text">
                   {order.dropoffAddress}
                 </p>
+                {order.deliveryNote ? (
+                  <p className="mt-1 text-[11px] italic text-fp-amber">
+                    Note: {order.deliveryNote}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>
 
-          <div className="rounded-[12px] border border-fp-hairline bg-fp-surface p-3 sm:col-span-5">
-            <p className="text-[11px] font-medium text-fp-muted">
-              Order Items ({order.itemsCount})
-            </p>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-fp-text">
-              {order.orderSummary ||
-                `${order.itemsCount}× Signature kitchen combo & accompaniment`}
-            </p>
-            <p className="mt-1.5 tabular-nums text-[11px] text-fp-muted">
+          <div className="rounded-[12px] border border-fp-hairline bg-fp-surface p-3 sm:col-span-6">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-medium text-fp-muted">
+                Order Items ({order.itemsCount})
+              </p>
+              {showChecklist ? (
+                <span className="tabular-nums text-[10px] font-bold text-fp-emerald">
+                  {packedCount}/{lineItems.length} packed
+                </span>
+              ) : null}
+            </div>
+            {showChecklist ? (
+              <ul className="mt-2 space-y-1.5">
+                {lineItems.map((item) => {
+                  const checked = Boolean(packedChecks[item.id]);
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() =>
+                          setPackedChecks((prev) => ({
+                            ...prev,
+                            [item.id]: !prev[item.id],
+                          }))
+                        }
+                        className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12px] transition-colors hover:bg-fp-card-high"
+                      >
+                        {checked ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 text-fp-emerald" />
+                        ) : (
+                          <Square className="h-4 w-4 shrink-0 text-fp-muted" />
+                        )}
+                        <span
+                          className={`truncate ${
+                            checked ? 'text-fp-muted line-through' : 'text-fp-text'
+                          }`}
+                        >
+                          {item.quantity}× {item.name}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-[12px] leading-relaxed text-fp-text">
+                {order.orderSummary ||
+                  lineItems.map((li) => `${li.quantity}× ${li.name}`).join(', ') ||
+                  `${order.itemsCount}× Signature kitchen combo`}
+              </p>
+            )}
+            <p className="mt-2 tabular-nums text-[11px] text-fp-muted">
               Base {formatCurrency(order.baseFare)} · Tip {formatCurrency(order.tip)}
             </p>
           </div>
         </div>
 
-        {/* Full-width 4-segment labeled milestone bar */}
-        <div className="grid grid-cols-4 gap-2 pt-1">
-          {ORDER_STATUS_SEQUENCE.map((step, index) => {
-            const done = index <= currentIdx;
-            const isCurrent = index === currentIdx;
-            return (
-              <div key={step} className="min-w-0">
-                <div
-                  className={`h-1.5 w-full rounded-full transition-colors duration-250 ${
-                    done ? 'bg-fp-emerald' : 'bg-fp-high'
-                  }`}
-                />
-                <p
-                  className={`mt-1.5 truncate text-center text-[11px] font-semibold ${
-                    isCurrent
-                      ? 'text-fp-emerald'
-                      : done
-                        ? 'text-fp-text'
-                        : 'text-fp-muted'
-                  }`}
-                >
-                  {step}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Primary Action CTA */}
+        {/* Role-Accurate Action Buttons (powered directly by getAllowedMoves) */}
         {isDelivered ? (
           <div className="flex min-h-[48px] items-center justify-between rounded-[12px] border border-fp-emerald/30 bg-fp-emerald-tint px-4 text-[13px] font-semibold text-fp-on-emerald">
             <span className="inline-flex items-center gap-2">
@@ -190,32 +468,65 @@ export const OrderInspector = ({
               </span>
             ) : null}
           </div>
+        ) : isCancelled ? (
+          <div className="flex min-h-[48px] items-center justify-center rounded-[12px] border border-fp-crimson/35 bg-fp-crimson-tint px-4 text-[13px] font-semibold text-fp-on-crimson-tint">
+            Cancelled at {formatTime(order.deliveredAt)}
+          </div>
+        ) : allowedMoves.length === 0 ? (
+          <div className="rounded-[12px] border border-fp-hairline bg-fp-surface px-4 py-3 text-center text-[12px] font-medium text-fp-muted">
+            Waiting on another team role to advance{' '}
+            <span className="font-bold text-fp-text">
+              ({STAGE_LABELS[stage] ?? stage})
+            </span>
+            . Switch roles above to continue this order!
+          </div>
         ) : (
-          <div className="flex items-center gap-2.5">
-            {isPending ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {cancelMove ? (
               <button
                 type="button"
-                onClick={() => onReject(order.id)}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[12px] border border-fp-hairline bg-fp-high px-5 text-[14px] font-semibold text-fp-text transition-colors duration-150 hover:border-fp-crimson/40 hover:bg-fp-crimson-tint hover:text-fp-on-crimson-tint"
+                onClick={cancelConfirm.trigger}
+                className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-[12px] border px-4 text-[13px] font-semibold transition-all duration-150 ${
+                  cancelConfirm.armed
+                    ? 'border-fp-amber bg-fp-amber-tint text-fp-on-amber shadow-sm'
+                    : 'border-fp-hairline bg-fp-high text-fp-text hover:border-fp-crimson/40 hover:bg-fp-crimson-tint hover:text-fp-on-crimson-tint'
+                }`}
               >
-                Skip
+                {cancelConfirm.armed ? (
+                  <>
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <span>Tap to Cancel</span>
+                  </>
+                ) : (
+                  <span>Cancel</span>
+                )}
               </button>
             ) : null}
-            <button
-              type="button"
-              disabled={acceptBlocked}
-              onClick={() => onAdvance(order.id)}
-              className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-[12px] px-5 text-[14px] font-semibold transition-all duration-150 ${
-                acceptBlocked
-                  ? 'cursor-not-allowed border border-fp-hairline bg-fp-high text-fp-muted'
-                  : 'bg-fp-crimson text-white hover:bg-brand-hover active:scale-[0.99]'
-              }`}
-            >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>{acceptBlocked ? 'Go Online to Accept' : actionLabel}</span>
-            </button>
+            {primaryMoves.map((move) => (
+              <button
+                key={`${move.from}-${move.to}-${move.label}`}
+                type="button"
+                disabled={move.disabled}
+                onClick={() => handleMoveClick(move)}
+                className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-[12px] px-5 text-[14px] font-semibold transition-all duration-150 ${
+                  move.disabled
+                    ? 'cursor-not-allowed border border-fp-hairline bg-fp-high text-fp-muted'
+                    : 'bg-fp-crimson text-white hover:bg-brand-hover active:scale-[0.99]'
+                }`}
+              >
+                {move.requiresRider ? (
+                  <Bike className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{move.disabled ? 'Go Online to Start' : move.label}</span>
+              </button>
+            ))}
           </div>
         )}
+
+        {/* Audit Timeline */}
+        <OrderTimeline timeline={order.timeline} />
       </div>
 
       <AnimatePresence>
@@ -224,8 +535,27 @@ export const OrderInspector = ({
             order={order}
             initialGpsCoords={sharedGps}
             isOnline={isOnline}
-            onAdvance={onAdvance}
+            onAdvance={() => {
+              const first = primaryMoves[0];
+              if (first && !first.requiresRider) {
+                onExecuteMove(order.id, first.to);
+              }
+            }}
             onClose={() => setFullMapOpen(false)}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {riderPickerOpen ? (
+          <RiderPicker
+            order={order}
+            riders={ridersSorted}
+            onSelectRider={(riderId) => {
+              setRiderPickerOpen(false);
+              onExecuteMove(order.id, ORDER_STAGES.ASSIGNED, { riderId });
+            }}
+            onClose={() => setRiderPickerOpen(false)}
           />
         ) : null}
       </AnimatePresence>

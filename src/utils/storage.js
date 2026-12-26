@@ -5,6 +5,7 @@ import {
   STORAGE_VERSION,
   USER_STORAGE_KEY,
 } from '@/utils/constants';
+import { normalizeOrderRecord } from '@/shared/orderWorkflow';
 
 const VALID_STATUSES = new Set(Object.values(ORDER_STATUS));
 
@@ -42,7 +43,15 @@ export const loadDashboardState = (fallbackState) => {
     if (!isValidDashboardPayload(parsed)) {
       return fallbackState;
     }
-    return parsed;
+    return {
+      ...parsed,
+      kitchenOpen: typeof parsed.kitchenOpen === 'boolean' ? parsed.kitchenOpen : true,
+      activeStaffRole: parsed.activeStaffRole || 'delivery',
+      activeRiderId: parsed.activeRiderId || 'rider-tanmay',
+      shiftStartedAt: parsed.shiftStartedAt ?? fallbackState.shiftStartedAt ?? null,
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+      orders: parsed.orders.map(normalizeOrderRecord),
+    };
   } catch {
     return fallbackState;
   }
@@ -56,10 +65,15 @@ export const saveDashboardState = (state) => {
     const payload = {
       version: STORAGE_VERSION,
       isOnline: state.isOnline,
+      kitchenOpen: typeof state.kitchenOpen === 'boolean' ? state.kitchenOpen : true,
+      activeStaffRole: state.activeStaffRole || 'delivery',
+      activeRiderId: state.activeRiderId || 'rider-tanmay',
+      shiftStartedAt: state.shiftStartedAt ?? null,
       orders: state.orders,
       rejectedCount: state.rejectedCount,
       dailyTargetOrders: state.dailyTargetOrders,
       weeklyEarnings: state.weeklyEarnings,
+      notifications: Array.isArray(state.notifications) ? state.notifications.slice(0, 25) : [],
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     return true;
