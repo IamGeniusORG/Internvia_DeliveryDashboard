@@ -114,22 +114,23 @@ export const PROJECT_META = Object.freeze({
   headline: 'crave ✦ — Live Food Delivery Ecosystem',
   tagline: 'From sizzling wok to your doorstep, live.',
   description:
-    'A local-first, 3-sided food delivery ecosystem combining an animated customer storefront, Chef Studio kitchen console, and FleetPulse rider dispatch cockpit with live Leaflet GPS & OSRM road routing.',
+    'A local-first, 3-sided food delivery ecosystem combining an animated customer storefront, Chef Studio recipe inventory console, and FleetPulse rider decision cockpit with True Profit, COD Guard, Offline Outbox, Dexie.js IndexedDB, Leaflet GPS, and OSRM road routing.',
   author: 'Tanmay Dey',
   handle: 'iamGeniusORG',
   program: 'Internvia Web Development Internship · Step 1',
+  liveUrl: 'https://crave-fleetpulse.vercel.app',
   repoUrl: 'https://github.com/IamGeniusORG/Internvia_DeliveryDashboard',
   previewImage: '/images/share-preview.jpg',
   previewAlt:
     'crave live food delivery ecosystem landing hero showing animated Kolkata Chicken Biryani showcase, Chef Studio, and FleetPulse Rider App CTAs',
   stack: Object.freeze([
     'React 18',
-    'Vite',
+    'Vite 6',
     'Tailwind CSS',
+    'Dexie.js (IndexedDB)',
     'Framer Motion',
-    'Leaflet + OSM',
-    'OSRM Routing',
-    'LocalStorage',
+    'PWA Ready',
+    'Leaflet + OSRM',
     'BroadcastChannel',
   ]),
 });

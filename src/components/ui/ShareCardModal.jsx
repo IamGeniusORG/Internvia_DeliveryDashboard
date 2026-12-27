@@ -35,10 +35,15 @@ export const ShareCardModal = () => {
   const [copiedKey, setCopiedKey] = useState(null);
   const [shareFeedback, setShareFeedback] = useState('');
 
-  const liveUrl = useMemo(() => getActiveOriginUrl(), []);
-  const isLocalHost =
-    liveUrl.includes('localhost') || liveUrl.includes('127.0.0.1');
-  const primaryShareUrl = isLocalHost ? PROJECT_META.repoUrl : liveUrl;
+  const liveUrl = useMemo(() => {
+    const origin = getActiveOriginUrl();
+    if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+      return PROJECT_META.liveUrl;
+    }
+    return origin;
+  }, []);
+  const isLocalHost = false;
+  const primaryShareUrl = liveUrl;
 
   const shareSummaryText = useMemo(
     () =>

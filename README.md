@@ -1,5 +1,10 @@
 # FleetPulse ✦ — Delivery Partner Dashboard (`Internvia_DeliveryDashboard`)
 
+[![Live Web App](https://img.shields.io/badge/Live_Demo-crave--fleetpulse.vercel.app-E23744?style=for-the-badge&logo=vercel&logoColor=white)](https://crave-fleetpulse.vercel.app/)
+[![Mobile Web App](https://img.shields.io/badge/Install_Mobile_App-PWA_Ready-10B981?style=for-the-badge&logo=googlechrome&logoColor=white)](https://crave-fleetpulse.vercel.app/)
+[![Export Android APK](https://img.shields.io/badge/Get_Android_APK-PWABuilder-F59E0B?style=for-the-badge&logo=android&logoColor=white)](https://www.pwabuilder.com/reportcard?site=https%3A%2F%2Fcrave-fleetpulse.vercel.app)
+[![GitHub Stars](https://img.shields.io/github/stars/IamGeniusORG/Internvia_DeliveryDashboard?style=for-the-badge&logo=github&color=13161F)](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard)
+
 A mobile-first, dark-default **delivery partner decision cockpit** built with **React 18**, **Vite 6**, **Tailwind CSS v3**, **Framer Motion**, **Leaflet**, and **Dexie.js (IndexedDB)** for **Step 1 (Beginner)** of the **Internvia Web Development Internship**.
 
 **FleetPulse** is the flagship experience for tracking active orders, daily earnings, and live partner KPIs — enhanced with standout, zero-backend rider decision tools that go beyond a standard delivery dashboard: **True Net Profit & Reject Score**, **Unpaid Kitchen-Wait Meter & Delay Risk**, **COD Cash-Float Guard & Change Calculator**, **Offline-First Outbox with FIFO Replay & Conflict Isolation**, **"Where to Park Next" Demand-to-Rider Heatmap**, and a **Dexie.js Recipe-Driven Inventory Engine with Live Auto-86 Propagation**.
@@ -35,7 +40,7 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
 - **Daily Shift Target Hero:** Radial SVG progress ring (`X / Y` orders), partner tier badge, distance completed, and live **online shift duration** pill derived from `shiftStartedAt`.
 - **2×2 KPI Grid:** Deterministically derived **Customer Rating**, **On-Time Delivery %**, **Acceptance Rate**, and **Avg Delivery Time** (vs. zone target).
 - **Slowest Kitchens Today & Where to Park Next:** Live restaurant wait leaderboard aggregated from Dexie `wait_logs` + top-scoring demand zone card opening the interactive SVG heatmap.
-- **Shift Highlights & Reviewer Reset:** Derived feedback summary chips + a **2-tap guarded Reset Demo Data** control wiping both `localStorage` and IndexedDB cleanly.
+- **Shift Highlights & Shift Reset:** Derived feedback summary chips + a **2-tap guarded Reset Shift** control wiping both `localStorage` and IndexedDB cleanly.
 
 ---
 
@@ -58,32 +63,56 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
                                                   - settings (bike, fuel, COD cap, zone)
 ```
 
-- **Atomic Reserve → Commit → Release:** Checkout reserves raw ingredients inside a single Dexie read/write transaction (rolling back completely on `InsufficientStockError` so partial holds can never happen). Packing / pickup commits the deduction (`onHandQty -= qty`, `reservedQty -= qty`). Cancellation or rider skip releases held stock automatically.
-- **Live Auto-86 Propagation:** `computeMaxServings(dishId, ingredientsMap, recipes)` runs live via `useLiveQuery`. Draining **`Burger Bun`** to `0` inside **Chef Studio → Inventory** flips every dependent burger across **crave** to `Auto-86: Out of Burger Bun` immediately while pizzas, biryanis, and waffles remain orderable.
-- **Burn-Rate Stockout ETA:** Calculates trailing hourly consumption from negative `stock_ledger` deltas (returning `null` when idle so the UI never displays `Infinity` or `NaN`).
+---
+
+## Key Engineering Decisions & Reliability Guarantees
+
+| Area | Standard Clone Dashboard | FleetPulse Engineering Design |
+| --- | --- | --- |
+| **Order Economics** | Shows raw gross payout only | Pure **True Profit Engine** deducting pickup/drop/return dead-miles, fuel burn, and vehicle wear (`₹/hr` + `Accept / Borderline / Skip`) |
+| **Inventory Integrity** | Fake `inStock` boolean toggle | **Atomic Dexie.js** `reserve → commit → release` transactions, append-only `stock_ledger`, Burn-Rate ETA, and live multi-dish **Auto-86** |
+| **Offline Resilience** | Fails silently without signal | IndexedDB **FIFO Outbox** with unique `opId`s, simulated conflict injection, and non-blocking conflict isolation |
+| **Cash Handling** | No COD tracking | **COD Float Cap Guard** + quick doorstep **Change Calculator** (`Exact`, `₹200`–`₹2,000`) + 2-tap guarded cash deposit |
+| **Maps & GPS** | Paid Google Maps API key or static image | Free **Leaflet + OpenStreetMap + OSRM** road routing + Esri Satellite fullscreen + automatic dark SVG vector fallback |
+| **Mobile & Motion** | Rigid `100vh` & desktop-first cards | `dvh` heights, `viewport-fit=cover` safe areas, `16px` mobile inputs (no iOS zoom), `Escape`/scroll-locked bottom sheets, and ~1.28s `LaunchSplash` |
+| **Verification** | Untested UI prototype | **61 passing Vitest tests across 16 suites** (incl. real IndexedDB via `fake-indexeddb`), **0 ESLint errors/warnings**, clean Vite build |
 
 ---
 
-## 60-Second Interactive Reviewer Walkthrough
+## Live Demo & Showcase
 
-1. **Test True Profit & COD Guard (`Orders` Tab):** Tap **Bike / Fuel** in the Decision Controls Bar to adjust mileage, fuel price, or **Heading Home / Return Zone** bias — watch order verdicts (`Accept` / `Borderline` / `Skip`) and net `₹/hr` recalculate live. Select a COD order (`ORD-8489`) to test the quick **Change Calculator** and advance it to **Delivered** to see `COD Due → Paid` and earnings/incentives update.
-2. **Test Wait Meter & Slowest Kitchens (`Orders` → `Metrics`):** On an accepted trip, tap **Arrived at Pickup** to start the ticking unpaid wait stopwatch. Open **Metrics** to inspect **Slowest Kitchens Today** and tap **Where to Park Next** to relocate your rider zone on the SVG demand heatmap.
-3. **Test Offline Outbox Replay (`Header`):** Click **Net** in the top header, enable **Simulate Offline**, perform 2–3 order actions, arm a **Simulated Conflict** on one queued row, then toggle back **Online** — verify valid ops sync strictly FIFO while the conflict is isolated cleanly.
-4. **Test Recipe Auto-86 (`Chef Studio` → `crave`):** Switch to **Chef Studio → Inventory**, note **`Burger Bun`** is intentionally seeded low (`4 pcs`), click **Drain → Confirm 0**, then switch to **Customer (`crave`)** and open a burger restaurant — every burger is live-locked as **`Auto-86: Out of Burger Bun`** while unrelated dishes remain orderable. Click **+10pcs** (or 2-tap **Reset Demo Data**) to restore immediately.
-5. **Test Mobile Responsiveness:** Resize DevTools to `360px` and `390px` — confirm sticky layout (`overflow-x-clip`), thumb-friendly bottom nav (`Orders`, `Earnings`, `Metrics`), `44px+` touch targets, bottom-sheet drawers, and zero horizontal overflow.
+![crave & FleetPulse Showcase](public/images/share-preview.jpg)
+
+- **Live App (Vercel):** [https://crave-fleetpulse.vercel.app/](https://crave-fleetpulse.vercel.app/)
+- **GitHub Repository:** [IamGeniusORG/Internvia_DeliveryDashboard](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard) *(Star on GitHub button integrated in Landing hero header)*
+- **Launch Polish:** Includes a ~1.28s animated `LaunchSplash` boot screen (orbital SVG arc, specular icon sweep, golden spark twinkle, tap-to-skip, reduced-motion safe).
+
+---
+
+## Mobile Web App (PWA) & Optional Android APK
+
+This project ships as a real installable **Progressive Web App (PWA)** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/icon-192.png`, `public/icons/icon-512.png`).
+
+- **Android / Desktop (Chrome / Edge):** Open [crave-fleetpulse.vercel.app](https://crave-fleetpulse.vercel.app/) and tap **Get Web App** in the footer (native `beforeinstallprompt` sheet) or **⋮ → Add to Home screen**.
+- **iPhone / iPad (Safari):** Open [crave-fleetpulse.vercel.app](https://crave-fleetpulse.vercel.app/) and tap **Add to Home** in the footer for guided steps (**Share → Add to Home Screen**).
+- **Signed Android APK (TWA):** Generate a free, installable `.apk` directly from the live app via [PWABuilder](https://www.pwabuilder.com/reportcard?site=https%3A%2F%2Fcrave-fleetpulse.vercel.app) or Bubblewrap CLI:
+  ```bash
+  npx @bubblewrap/cli init --manifest https://crave-fleetpulse.vercel.app/manifest.webmanifest
+  npx @bubblewrap/cli build
+  ```
 
 ---
 
 ## Tech Stack
 
 - **Frontend:** React 18, Vite 6, JavaScript (ES6+), Tailwind CSS v3 (`darkMode: 'class'`, dark-default with View Transitions ripple toggle)
-- **Installable Mobile Web App (PWA):** `manifest.webmanifest`, offline-ready shell `sw.js`, `192×192` & `512×512` PNG icons, `beforeinstallprompt` install flow + iOS Home Screen & Bubblewrap/PWABuilder APK guide (`InstallAppModal.jsx`)
+- **Installable Mobile Web App (PWA):** `manifest.webmanifest`, offline-ready shell `sw.js`, `192×192` & `512×512` PNG icons, `beforeinstallprompt` install flow + iOS Home Screen & PWABuilder APK export
 - **Typography:** Playfair Display, Cormorant Garamond, Plus Jakarta Sans (`tabular-nums`)
 - **Local Database:** Dexie.js 4 + `dexie-react-hooks` (IndexedDB, zero COOP/COEP headers) + versioned `localStorage` + `BroadcastChannel`
 - **Motion & Icons:** Framer Motion (`reducedMotion="user"`) + CSS `@media (prefers-reduced-motion: reduce)`, Lucide React
 - **Maps & Routing:** Leaflet, OpenStreetMap tiles, Esri World Imagery, OSRM free routing API, Nominatim reverse geocoding, Browser Geolocation API (with offline SVG fallback)
 - **Catalog:** 36 restaurants, 121 menu items, 28 cuisines, 30 local editorial food images
-- **Testing & Quality:** Vitest + `fake-indexeddb` (**60 unit & IndexedDB integration tests across 16 suites**), ESLint (**0 errors, 0 warnings**)
+- **Testing & Quality:** Vitest + `fake-indexeddb` (**61 unit & IndexedDB integration tests across 16 suites**), ESLint (**0 errors, 0 warnings**)
 
 ---
 
@@ -92,31 +121,10 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
 ```bash
 npm install
 npm run dev      # Start local dev server
-npm test         # Run Vitest suite (16 files, 60 tests)
+npm test         # Run Vitest suite (16 files, 61 tests)
 npm run lint     # Run ESLint (0 errors, 0 warnings)
 npm run build    # Build production bundle into dist/
 ```
-
----
-
-## Live Demo & Screenshots
-
-- **Live Demo (Vercel):** `<add-your-vercel-url-after-deploy>`
-- **GitHub Repo:** [IamGeniusORG/Internvia_DeliveryDashboard](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard) *(Star on GitHub button integrated in Landing hero header)*
-- **Screenshots:** Add mobile (`390×844`) and desktop (`1440×900`) captures of `Orders`, `Earnings`, `Metrics`, and `Chef Studio → Inventory` inside `docs/screenshots/` before final submission.
-
----
-
-## Mobile Web App (PWA) & Optional Android APK
-
-This project ships as a real installable **Progressive Web App (PWA)** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/icon-192.png`, `public/icons/icon-512.png`).
-- **Android / Desktop (Chrome / Edge):** Tap **Get Web App** in the footer (fires native install prompt) or **⋮ → Add to Home screen**.
-- **iPhone / iPad (Safari):** Tap **Add to Home** in the footer for step-by-step instructions (`Share → Add to Home Screen`).
-- **Optional Signed Android APK (TWA):** Because local Gradle/Bubblewrap is not bundled in this repo, generate a store-ready APK directly from your deployed Vercel URL using free [PWABuilder](https://www.pwabuilder.com/) or:
-  ```bash
-  npx @bubblewrap/cli init --manifest https://<your-vercel-url>/manifest.webmanifest
-  npx @bubblewrap/cli build
-  ```
 
 ---
 

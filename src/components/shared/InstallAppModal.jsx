@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Share,
@@ -11,8 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { EASE_SMOOTH } from '@/utils/motion';
+import { PROJECT_META } from '@/utils/constants';
 
-const REPO_URL = 'https://github.com/IamGeniusORG/Internvia_DeliveryDashboard';
+const REPO_URL = PROJECT_META.repoUrl;
+const LIVE_APP_URL = PROJECT_META.liveUrl;
+const PWABUILDER_URL = `https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(LIVE_APP_URL)}`;
 
 /**
  * Install Mobile Web App (PWA) & Android APK Packaging Guide sheet.
@@ -28,6 +33,25 @@ export const InstallAppModal = ({
 }) => {
   const [tab, setTab] = useState(initialTab);
   const [statusMsg, setStatusMsg] = useState('');
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const origin =
+    typeof window !== 'undefined' &&
+    !window.location.origin.includes('localhost') &&
+    !window.location.origin.includes('127.0.0.1')
+      ? window.location.origin
+      : LIVE_APP_URL;
+  const bubblewrapCmd = `npx @bubblewrap/cli init --manifest ${origin}/manifest.webmanifest\nnpx @bubblewrap/cli build`;
+
+  const handleCopyCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(bubblewrapCmd);
+      setCopiedCmd(true);
+      window.setTimeout(() => setCopiedCmd(false), 2000);
+    } catch {
+      setStatusMsg('Copy failed — please select the command text manually.');
+    }
+  };
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -176,10 +200,41 @@ export const InstallAppModal = ({
                   </a>{' '}
                   or Bubblewrap CLI:
                 </p>
-                <pre className="mt-2.5 overflow-x-auto rounded-xl border border-fp-hairline bg-fp-lowest p-3 text-[11px] text-emerald-300">
-                  npx @bubblewrap/cli init --manifest &lt;vercel-url&gt;/manifest.webmanifest
-                  {'\n'}npx @bubblewrap/cli build
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-fp-muted">
+                    Manifest target: <code className="text-fp-text">{origin}/manifest.webmanifest</code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyCmd}
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-fp-hairline bg-fp-card px-2.5 text-[11px] font-bold text-fp-text hover:border-fp-emerald/50"
+                  >
+                    {copiedCmd ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-fp-emerald" aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="mt-2 overflow-x-auto rounded-xl border border-fp-hairline bg-fp-lowest p-3 text-[11px] text-emerald-300">
+                  {bubblewrapCmd}
                 </pre>
+                <a
+                  href={PWABUILDER_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-fp-amber/45 bg-fp-amber-tint text-[12px] font-bold text-fp-on-amber transition-colors hover:bg-fp-amber/25"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open PWABuilder (Export APK)</span>
+                  <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
+                </a>
               </div>
             </div>
           ) : (
