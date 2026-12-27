@@ -77,6 +77,7 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
 ## Tech Stack
 
 - **Frontend:** React 18, Vite 6, JavaScript (ES6+), Tailwind CSS v3 (`darkMode: 'class'`, dark-default with View Transitions ripple toggle)
+- **Installable Mobile Web App (PWA):** `manifest.webmanifest`, offline-ready shell `sw.js`, `192×192` & `512×512` PNG icons, `beforeinstallprompt` install flow + iOS Home Screen & Bubblewrap/PWABuilder APK guide (`InstallAppModal.jsx`)
 - **Typography:** Playfair Display, Cormorant Garamond, Plus Jakarta Sans (`tabular-nums`)
 - **Local Database:** Dexie.js 4 + `dexie-react-hooks` (IndexedDB, zero COOP/COEP headers) + versioned `localStorage` + `BroadcastChannel`
 - **Motion & Icons:** Framer Motion (`reducedMotion="user"`) + CSS `@media (prefers-reduced-motion: reduce)`, Lucide React
@@ -95,6 +96,37 @@ npm test         # Run Vitest suite (16 files, 60 tests)
 npm run lint     # Run ESLint (0 errors, 0 warnings)
 npm run build    # Build production bundle into dist/
 ```
+
+---
+
+## Live Demo & Screenshots
+
+- **Live Demo (Vercel):** `<add-your-vercel-url-after-deploy>`
+- **GitHub Repo:** [IamGeniusORG/Internvia_DeliveryDashboard](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard) *(Star on GitHub button integrated in Landing hero header)*
+- **Screenshots:** Add mobile (`390×844`) and desktop (`1440×900`) captures of `Orders`, `Earnings`, `Metrics`, and `Chef Studio → Inventory` inside `docs/screenshots/` before final submission.
+
+---
+
+## Mobile Web App (PWA) & Optional Android APK
+
+This project ships as a real installable **Progressive Web App (PWA)** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/icon-192.png`, `public/icons/icon-512.png`).
+- **Android / Desktop (Chrome / Edge):** Tap **Get Web App** in the footer (fires native install prompt) or **⋮ → Add to Home screen**.
+- **iPhone / iPad (Safari):** Tap **Add to Home** in the footer for step-by-step instructions (`Share → Add to Home Screen`).
+- **Optional Signed Android APK (TWA):** Because local Gradle/Bubblewrap is not bundled in this repo, generate a store-ready APK directly from your deployed Vercel URL using free [PWABuilder](https://www.pwabuilder.com/) or:
+  ```bash
+  npx @bubblewrap/cli init --manifest https://<your-vercel-url>/manifest.webmanifest
+  npx @bubblewrap/cli build
+  ```
+
+---
+
+## Connect
+
+- **LinkedIn:** [tanmay-dey005](https://www.linkedin.com/in/tanmay-dey005/)
+- **YouTube:** [@blox2buildofficial](https://www.youtube.com/@blox2buildofficial)
+- **Instagram:** [@tdteddyorg](https://www.instagram.com/tdteddyorg?dmpr=MTUxODhtenMyOThhNw%3D%3D)
+- **GitHub:** [IamGeniusORG](https://github.com/IamGeniusORG)
+- **Devfolio:** [@TeddyOFF005](https://devfolio.co/@TeddyOFF005)
 
 ---
 

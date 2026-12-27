@@ -60,9 +60,10 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
         transition={{ duration: 0.22, ease: EASE_SMOOTH }}
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSave}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-fp-hairline bg-fp-card px-5 py-4">
+        <div className="mx-auto mt-2.5 h-1 w-12 shrink-0 rounded-full bg-fp-outline sm:hidden" />
+        <div className="flex shrink-0 items-center justify-between border-b border-fp-hairline bg-fp-card px-5 py-4">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-fp-crimson-tint text-fp-crimson">
               <Fuel className="h-4 w-4" aria-hidden="true" />
@@ -80,13 +81,13 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
             type="button"
             onClick={onClose}
             aria-label="Close bike settings"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
           {/* Heading Home / Return Zone Bias */}
           <div className="rounded-2xl border border-fp-hairline bg-fp-surface p-3.5">
             <div className="flex items-center justify-between gap-3">
@@ -126,7 +127,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
               <select
                 value={draft.returnZoneId}
                 onChange={(e) => updateField('returnZoneId', e.target.value)}
-                className="min-h-[42px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-[13px] font-semibold text-fp-text outline-none focus:border-fp-emerald"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-base font-semibold text-fp-text outline-none focus:border-fp-emerald sm:text-[13px]"
               >
                 {KOLKATA_ZONES.map((z) => (
                   <option key={z.id} value={z.id}>
@@ -167,6 +168,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="0"
                 max="200"
                 step="1"
@@ -174,7 +176,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
                 onChange={(e) =>
                   updateField('fuelPricePerLiter', Math.max(0, Number(e.target.value) || 0))
                 }
-                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-[13px] font-bold text-fp-text outline-none focus:border-fp-crimson"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-base font-bold text-fp-text outline-none focus:border-fp-crimson sm:text-[13px]"
               />
             </label>
             <label className="block">
@@ -183,6 +185,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
               </span>
               <input
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max="10"
                 step="0.1"
@@ -190,7 +193,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
                 onChange={(e) =>
                   updateField('wearCostPerKm', Math.max(0, Number(e.target.value) || 0))
                 }
-                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-[13px] font-bold text-fp-text outline-none focus:border-fp-crimson"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-base font-bold text-fp-text outline-none focus:border-fp-crimson sm:text-[13px]"
               />
             </label>
           </div>
@@ -203,6 +206,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="50"
                 max="600"
                 step="10"
@@ -210,7 +214,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
                 onChange={(e) =>
                   updateField('targetHourlyRate', Math.max(50, Number(e.target.value) || 140))
                 }
-                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-[13px] font-bold text-fp-text outline-none focus:border-fp-crimson"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-base font-bold text-fp-text outline-none focus:border-fp-crimson sm:text-[13px]"
               />
             </label>
             <label className="block">
@@ -220,6 +224,7 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="500"
                 max="10000"
                 step="100"
@@ -227,13 +232,13 @@ export const RiderSettingsModal = ({ settings, onSave, onClose }) => {
                 onChange={(e) =>
                   updateField('dailyDepositCap', Math.max(500, Number(e.target.value) || 2000))
                 }
-                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-[13px] font-bold text-fp-text outline-none focus:border-fp-crimson"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 tabular-nums text-base font-bold text-fp-text outline-none focus:border-fp-crimson sm:text-[13px]"
               />
             </label>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 border-t border-fp-hairline p-4">
+        <div className="safe-bottom-lg flex shrink-0 items-center gap-2.5 border-t border-fp-hairline p-4">
           <button
             type="button"
             onClick={handleResetDefaults}

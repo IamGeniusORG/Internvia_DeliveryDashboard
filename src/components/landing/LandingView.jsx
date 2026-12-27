@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronsDown,
   Gift,
+  Github,
   Leaf,
   MapPin,
   PartyPopper,
@@ -253,9 +254,9 @@ export const LandingView = () => {
   const openRestaurantsCount = RESTAURANTS.filter((rest) => rest.isOpen).length;
 
   return (
-    <div id="top" className="theme-page min-h-screen w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
+    <div id="top" className="theme-page min-h-dvh w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
       {/* Full-bleed Animated Morphing Hero */}
-      <section className="relative flex min-h-[94vh] w-full flex-col bg-slate-950 text-white">
+      <section className="relative flex min-h-[94dvh] w-full flex-col bg-slate-950 text-white">
         {/* Clipped background layer so sticky top nav slides smoothly through the hero */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           {/* Balanced, luminous Ken Burns background crossfade (locked to 0.72s to match foreground dish!) */}
@@ -335,21 +336,34 @@ export const LandingView = () => {
         <div className="relative z-20 flex flex-1 flex-col">
           {/* Sticky top nav — slides smoothly down through the hero until reaching the Scroll down button */}
           <header
-            className={`sticky top-0 z-30 flex w-full items-center justify-between gap-2 px-4 py-4 transition-all duration-300 sm:px-8 lg:px-12 xl:px-16 ${
+            className={`safe-top sticky top-0 z-30 flex w-full items-center justify-between gap-2 px-3 py-3 transition-all duration-300 sm:px-8 sm:py-4 lg:px-12 xl:px-16 ${
               isHeroScrolled
                 ? 'border-b border-white/15 bg-black/45 shadow-[0_12px_30px_rgba(0,0,0,0.35)] backdrop-blur-xl'
                 : 'border-b border-transparent bg-transparent'
             }`}
           >
             <LocationTrigger variant="hero" />
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <ThemeToggle variant="hero" />
+              <a
+                href="https://github.com/IamGeniusORG/Internvia_DeliveryDashboard"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Star on GitHub"
+                title="Star Internvia_DeliveryDashboard on GitHub"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-black/40 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-amber-300/70 hover:bg-black/60 sm:px-3 sm:text-sm"
+              >
+                <Github className="h-4 w-4 text-white" aria-hidden="true" />
+                <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
+                <span className="hidden xl:inline">Star on GitHub</span>
+                <span className="hidden md:inline xl:hidden">Star</span>
+              </a>
               <button
                 type="button"
                 onClick={openShareCard}
                 aria-label="Share project card"
                 title="Share project card"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-black/35 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-amber-300/60 hover:bg-black/55 sm:text-sm"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-black/35 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-amber-300/60 hover:bg-black/55 sm:px-3 sm:text-sm"
               >
                 <Share2 className="h-4 w-4 text-amber-200" aria-hidden="true" />
                 <span className="hidden md:inline">Share</span>
@@ -357,25 +371,27 @@ export const LandingView = () => {
               <button
                 type="button"
                 onClick={() => openStorefrontWithPreset()}
-                className="min-h-[40px] rounded-full px-3 text-xs font-semibold text-white/95 transition-colors hover:bg-white/15 sm:text-sm"
+                className="hidden min-h-[40px] rounded-full px-3 text-xs font-semibold text-white/95 transition-colors hover:bg-white/15 sm:inline-flex sm:items-center sm:text-sm"
               >
                 Order Food
               </button>
               <button
                 type="button"
                 onClick={() => setAppMode(APP_MODES.CHEF)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-500/20 px-3 text-xs font-semibold text-amber-100 backdrop-blur-md transition-colors hover:bg-amber-500/30 sm:text-sm"
+                aria-label="Open Chef Studio"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-100 backdrop-blur-md transition-colors hover:bg-amber-500/30 sm:px-3 sm:text-sm"
               >
                 <ChefHat className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Chef Studio</span>
+                <span className="hidden lg:inline">Chef Studio</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAppMode(APP_MODES.PARTNER)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/30 bg-black/35 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/55 sm:text-sm"
+                aria-label="Open Rider Portal"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/30 bg-black/35 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/55 sm:px-3 sm:text-sm"
               >
                 <Bike className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Rider Portal</span>
+                <span className="hidden lg:inline">Rider Portal</span>
               </button>
             </div>
           </header>

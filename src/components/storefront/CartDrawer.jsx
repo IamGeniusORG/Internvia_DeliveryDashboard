@@ -51,6 +51,7 @@ export const CartDrawer = ({
   const attemptKeyRef = useRef(null);
 
   const totals = calculateCartTotals(cart.items, appliedCode, tip);
+  const auto86CartItems = cart.items.filter((item) => item.isAuto86 || item.isUnavailable);
   const freeDeliveryTarget = 499;
   const amountForFreeDelivery = Math.max(0, freeDeliveryTarget - totals.subtotal);
   const freeDeliveryPct = Math.min(
@@ -128,7 +129,7 @@ export const CartDrawer = ({
                 type="button"
                 onClick={onClearCart}
                 aria-label="Clear cart"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -137,7 +138,7 @@ export const CartDrawer = ({
               type="button"
               onClick={onClose}
               aria-label="Close cart"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -217,6 +218,18 @@ export const CartDrawer = ({
                   <span>
                     Kitchen is closed for tonight. Reopen the switch inside{' '}
                     <strong>Chef Studio</strong> to place live orders.
+                  </span>
+                </div>
+              ) : null}
+
+              {auto86CartItems.length > 0 ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 p-3.5 text-xs font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                  <span>
+                    Unavailable right now: {auto86CartItems.map((i) => i.name).join(', ')}. Remove or adjust before checkout.
                   </span>
                 </div>
               ) : null}
@@ -324,12 +337,12 @@ export const CartDrawer = ({
                       setCouponError('');
                     }}
                     placeholder="SAVE100 / WELCOME30"
-                    className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold uppercase tracking-wide text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
+                    className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-semibold uppercase tracking-wide text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B] sm:text-xs"
                   />
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="min-h-[40px] rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 dark:bg-brand dark:hover:bg-brand-hover"
+                    className="min-h-[44px] rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 dark:bg-brand dark:hover:bg-brand-hover"
                   >
                     Apply
                   </button>
@@ -393,7 +406,7 @@ export const CartDrawer = ({
                   value={customerName}
                   onChange={(event) => setCustomerName(event.target.value)}
                   placeholder="Your name (optional)"
-                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B] sm:text-sm"
                 />
                 <input
                   type="text"
@@ -401,7 +414,7 @@ export const CartDrawer = ({
                   onChange={(event) => setDropoffAddress(event.target.value)}
                   placeholder="Drop-off address"
                   required
-                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B] sm:text-sm"
                 />
                 <div>
                   <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -471,11 +484,11 @@ export const CartDrawer = ({
               </div>
             </div>
 
-            <div className="border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
+            <div className="safe-bottom-lg border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
               <button
                 type="submit"
                 disabled={!kitchenOpen || isSubmitting}
-                className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-55"
+                className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <span className="tabular-nums">{formatCurrency(totals.grandTotal)}</span>
                 <span>{isSubmitting ? 'Reserving Stock…' : 'Pay & Place Live Order →'}</span>

@@ -2,21 +2,38 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
+  Download,
+  Github,
   Globe,
   Instagram,
   Linkedin,
   MapPin,
   Share2,
-  Twitter,
+  Smartphone,
   Youtube,
-  Facebook,
 } from 'lucide-react';
 import { APP_MODES, DELIVERY_ZONES, STORE_TABS } from '@/utils/constants';
 import { ALL_CUISINES } from '@/data/restaurants';
 import { useDashboard } from '@/hooks/useDashboard';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { InstallAppModal } from '@/components/shared/InstallAppModal';
 
 const LANGUAGES = ['English', 'বাংলা', 'हिन्दी'];
 const REGIONS = ['India', 'Global'];
+
+const DevfolioIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12 2L3 6.5V17.5L12 22L21 17.5V6.5L12 2ZM16.8 14.3C15.9 15.9 14.2 16.9 12.2 16.9H8.2V7.1H12.2C14.2 7.1 15.9 8.1 16.8 9.7C17.6 11.1 17.6 12.9 16.8 14.3ZM12.1 9.5H10.7V14.5H12.1C13.6 14.5 14.6 13.5 14.6 12C14.6 10.5 13.6 9.5 12.1 9.5Z" />
+  </svg>
+);
+
+const SOCIAL_LINKS = [
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/tanmay-dey005/', Icon: Linkedin },
+  { label: 'YouTube', href: 'https://www.youtube.com/@blox2buildofficial', Icon: Youtube },
+  { label: 'Instagram', href: 'https://www.instagram.com/tdteddyorg?dmpr=MTUxODhtenMyOThhNw%3D%3D', Icon: Instagram },
+  { label: 'GitHub', href: 'https://github.com/IamGeniusORG', Icon: Github },
+  { label: 'Devfolio', href: 'https://devfolio.co/@TeddyOFF005', Icon: DevfolioIcon },
+];
 
 export const ExploreFooter = ({ showAccordions = true }) => {
   const {
@@ -29,6 +46,8 @@ export const ExploreFooter = ({ showAccordions = true }) => {
   const [openAccordion, setOpenAccordion] = useState(null);
   const [region, setRegion] = useState('India');
   const [language, setLanguage] = useState('English');
+  const [installModalTab, setInstallModalTab] = useState(null);
+  const { canInstallNatively, isInstalled, promptInstall } = usePwaInstall();
 
   const accordionSections = [
     {
@@ -87,13 +106,13 @@ export const ExploreFooter = ({ showAccordions = true }) => {
     },
   ];
 
-  const socialIcons = [
-    { label: 'LinkedIn', Icon: Linkedin },
-    { label: 'Instagram', Icon: Instagram },
-    { label: 'Twitter / X', Icon: Twitter },
-    { label: 'YouTube', Icon: Youtube },
-    { label: 'Facebook', Icon: Facebook },
-  ];
+  const handleAndroidInstall = async () => {
+    if (canInstallNatively) {
+      await promptInstall();
+      return;
+    }
+    setInstallModalTab('android');
+  };
 
   return (
     <div className="w-full bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
@@ -326,40 +345,47 @@ export const ExploreFooter = ({ showAccordions = true }) => {
               <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-900 dark:text-white">
                 Social Links
               </h3>
-              <div className="mt-3 flex items-center gap-2">
-                {socialIcons.map(({ label, Icon }) => (
-                  <button
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {SOCIAL_LINKS.map(({ label, href, Icon }) => (
+                  <a
                     key={label}
-                    type="button"
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     aria-label={label}
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white transition-transform hover:-translate-y-0.5 hover:bg-brand dark:bg-white/10 dark:text-slate-200 dark:hover:bg-brand dark:hover:text-white"
+                    title={label}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-white transition-transform hover:-translate-y-0.5 hover:bg-brand dark:bg-white/10 dark:text-slate-200 dark:hover:bg-brand dark:hover:text-white sm:h-9 sm:w-9"
                   >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </a>
                 ))}
               </div>
 
               <div className="mt-4 flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={() => openStorefrontWithPreset()}
-                  className="inline-flex w-36 items-center gap-2 rounded-lg bg-[#1C2F40] px-3 py-1.5 text-left text-white transition-opacity hover:opacity-90 dark:border dark:border-white/10 dark:bg-[#13161F] dark:hover:border-white/25"
+                  onClick={handleAndroidInstall}
+                  className="inline-flex min-h-[46px] w-44 items-center gap-2.5 rounded-xl bg-[#1C2F40] px-3.5 py-2 text-left text-white transition-all hover:opacity-95 active:scale-[0.98] dark:border dark:border-white/15 dark:bg-[#13161F] dark:hover:border-emerald-400/50"
                 >
-                  <span className="text-lg leading-none"></span>
+                  <Download className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
                   <span className="leading-tight">
-                    <span className="block text-[9px] text-white/75">Download on the</span>
-                    <span className="block text-xs font-bold">App Store</span>
+                    <span className="block text-[10px] font-medium uppercase tracking-wide text-white/75">
+                      {isInstalled ? 'Installed PWA' : canInstallNatively ? 'Install Now' : 'Android / APK'}
+                    </span>
+                    <span className="block text-xs font-bold">Get Web App</span>
                   </span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => openStorefrontWithPreset()}
-                  className="inline-flex w-36 items-center gap-2 rounded-lg bg-[#1C2F40] px-3 py-1.5 text-left text-white transition-opacity hover:opacity-90 dark:border dark:border-white/10 dark:bg-[#13161F] dark:hover:border-white/25"
+                  onClick={() => setInstallModalTab('ios')}
+                  className="inline-flex min-h-[46px] w-44 items-center gap-2.5 rounded-xl bg-[#1C2F40] px-3.5 py-2 text-left text-white transition-all hover:opacity-95 active:scale-[0.98] dark:border dark:border-white/15 dark:bg-[#13161F] dark:hover:border-rose-400/50"
                 >
-                  <span className="text-sm leading-none text-emerald-400">▶</span>
+                  <Smartphone className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                   <span className="leading-tight">
-                    <span className="block text-[9px] uppercase text-white/75">Get it on</span>
-                    <span className="block text-xs font-bold">Google Play</span>
+                    <span className="block text-[10px] font-medium uppercase tracking-wide text-white/75">
+                      iOS / iPadOS
+                    </span>
+                    <span className="block text-xs font-bold">Add to Home</span>
                   </span>
                 </button>
               </div>
@@ -374,6 +400,18 @@ export const ExploreFooter = ({ showAccordions = true }) => {
           </div>
         </div>
       </footer>
+
+      <AnimatePresence>
+        {installModalTab ? (
+          <InstallAppModal
+            initialTab={installModalTab}
+            canInstallNatively={canInstallNatively}
+            isInstalled={isInstalled}
+            onPromptInstall={promptInstall}
+            onClose={() => setInstallModalTab(null)}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 };

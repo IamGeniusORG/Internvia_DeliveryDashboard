@@ -210,9 +210,9 @@ export const ChefView = () => {
   };
 
   return (
-    <div className="theme-chef min-h-screen w-full overflow-x-clip bg-fp-surface text-fp-text transition-colors duration-200">
+    <div className="theme-chef min-h-dvh w-full overflow-x-clip bg-fp-surface text-fp-text transition-colors duration-200">
       {/* Adaptive Chef Studio Header */}
-      <header className="sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/90 backdrop-blur-xl">
+      <header className="safe-top sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/90 backdrop-blur-xl">
         <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10 xl:px-12">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/25">
@@ -979,7 +979,7 @@ export const ChefView = () => {
                     value={dishName}
                     onChange={(event) => setDishName(event.target.value)}
                     placeholder="e.g. Smoked Malai Paneer Tikka"
-                    className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-sm text-fp-text outline-none focus:border-amber-400"
+                    className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-base text-fp-text outline-none focus:border-amber-400 sm:text-sm"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -989,11 +989,12 @@ export const ChefView = () => {
                     </label>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min="20"
                       required
                       value={dishPrice}
                       onChange={(event) => setDishPrice(event.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-sm text-fp-text outline-none focus:border-amber-400"
+                      className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-surface px-3 text-base text-fp-text outline-none focus:border-amber-400 sm:text-sm"
                     />
                   </div>
                   <div className="flex items-end">
@@ -1019,7 +1020,7 @@ export const ChefView = () => {
                     value={dishDesc}
                     onChange={(event) => setDishDesc(event.target.value)}
                     placeholder="Short appetizing description..."
-                    className="w-full rounded-xl border border-fp-hairline bg-fp-surface p-3 text-sm text-fp-text outline-none focus:border-amber-400"
+                    className="w-full rounded-xl border border-fp-hairline bg-fp-surface p-3 text-base text-fp-text outline-none focus:border-amber-400 sm:text-sm"
                   />
                 </div>
                 <div>

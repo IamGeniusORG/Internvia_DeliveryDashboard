@@ -150,6 +150,9 @@ const QueueCard = ({
         <img
           src={thumb}
           alt={order.restaurantName}
+          onError={(event) => {
+            event.currentTarget.src = '/images/dish-biryani.jpg';
+          }}
           className="h-12 w-12 shrink-0 rounded-[12px] object-cover ring-1 ring-fp-hairline"
         />
         <div className="min-w-0 flex-1">
@@ -399,6 +402,20 @@ export const OrdersView = () => {
     }
   }, [selectedOrder, selectedOrderId]);
 
+  useEffect(() => {
+    if (!mobileSheetOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event) => {
+      if (event.key === 'Escape') setMobileSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileSheetOpen]);
+
   const handleSelectOrder = (orderId) => {
     setSelectedOrderId(orderId);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -442,7 +459,7 @@ export const OrdersView = () => {
                   setActiveStaffRole(role.id);
                   setQueueTab('live');
                 }}
-                className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] font-semibold transition-all ${
+                className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] font-semibold transition-all active:scale-[0.97] ${
                   active
                     ? 'border-fp-crimson bg-fp-crimson text-white shadow-sm'
                     : 'border-fp-hairline bg-fp-surface text-fp-muted hover:border-fp-outline hover:text-fp-text'
@@ -475,7 +492,7 @@ export const OrdersView = () => {
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-crimson/50"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-crimson/50 active:scale-[0.97]"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-fp-crimson" aria-hidden="true" />
             <span className="tabular-nums">
@@ -490,7 +507,7 @@ export const OrdersView = () => {
                 returnZoneBiasEnabled: !riderSettings.returnZoneBiasEnabled,
               })
             }
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors active:scale-[0.97] ${
               riderSettings.returnZoneBiasEnabled
                 ? 'border-fp-emerald/45 bg-fp-emerald-tint text-fp-on-emerald'
                 : 'border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text'
@@ -507,7 +524,7 @@ export const OrdersView = () => {
           <button
             type="button"
             onClick={() => setHeatmapOpen(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-emerald/50 hover:text-fp-emerald"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-emerald/50 hover:text-fp-emerald active:scale-[0.97]"
           >
             <Flame className="h-3.5 w-3.5 text-fp-emerald" aria-hidden="true" />
             <span>Where to Park</span>
@@ -531,7 +548,7 @@ export const OrdersView = () => {
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1 sm:w-44">
-            <div className="flex items-center justify-between text-[10px] font-bold">
+            <div className="flex items-center justify-between text-[11px] font-bold">
               <span className="text-fp-muted">COD Float</span>
               <span className="tabular-nums text-fp-text">
                 {formatCurrency(cashHeld)} / {formatCurrency(riderSettings.dailyDepositCap)}
@@ -620,7 +637,7 @@ export const OrdersView = () => {
           <div
             role="tablist"
             aria-label="Order queue view"
-            className="sticky top-[152px] z-20 grid grid-cols-2 rounded-full border border-fp-hairline bg-fp-card/95 p-1 backdrop-blur-md sm:static sm:backdrop-blur-none"
+            className="sticky top-[148px] z-20 grid grid-cols-2 rounded-full border border-fp-hairline bg-fp-card/95 p-1 shadow-sm backdrop-blur-md sm:static sm:shadow-none sm:backdrop-blur-none"
           >
             {[
               { id: 'live', label: `Live Queue (${liveQueue.length})` },
@@ -634,7 +651,7 @@ export const OrdersView = () => {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setQueueTab(tab.id)}
-                  className={`relative min-h-[38px] rounded-full text-[13px] font-semibold transition-colors ${
+                  className={`relative min-h-[42px] rounded-full text-[13px] font-semibold transition-colors ${
                     active ? 'text-white' : 'text-fp-muted hover:text-fp-text'
                   }`}
                 >
@@ -740,6 +757,9 @@ export const OrdersView = () => {
                       <img
                         src={getOrderThumbnail(order.restaurantName)}
                         alt={order.restaurantName}
+                        onError={(event) => {
+                          event.currentTarget.src = '/images/dish-biryani.jpg';
+                        }}
                         className="h-11 w-11 shrink-0 rounded-[10px] object-cover ring-1 ring-fp-hairline"
                       />
                       <div className="min-w-0">
@@ -823,7 +843,7 @@ export const OrdersView = () => {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="max-h-[90vh] w-full overflow-y-auto rounded-t-[20px] bg-fp-surface p-3 pb-6"
+              className="safe-bottom-lg max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-[20px] bg-fp-surface p-3"
             >
               <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-fp-outline" />
               <OrderInspector

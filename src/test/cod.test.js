@@ -24,5 +24,6 @@ describe('cod domain helpers', () => {
     expect(calculateChange(500, 420)).toMatchObject({ change: 80, isExact: false, isShort: false });
     expect(calculateChange(420, 420)).toMatchObject({ change: 0, isExact: true, isShort: false });
     expect(calculateChange(200, 420)).toMatchObject({ change: 0, shortfall: 220, isShort: true });
+    expect(calculateChange(-100, 350)).toMatchObject({ tendered: 0, change: 0, shortfall: 350, isShort: true });
   });
 });

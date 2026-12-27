@@ -76,7 +76,7 @@ export const EarningsChart = ({ dailyData, weeklyData }) => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleRangeChange(option.id)}
-                className={`min-h-[30px] rounded-full px-3.5 text-[12px] font-semibold transition-colors duration-150 ${
+                className={`min-h-[38px] rounded-full px-4 text-[12px] font-semibold transition-colors duration-150 ${
                   isSelected
                     ? 'bg-fp-crimson text-white'
                     : 'text-fp-muted hover:text-fp-text'

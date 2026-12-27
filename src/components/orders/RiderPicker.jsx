@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Bike, CheckCircle2, X } from 'lucide-react';
@@ -13,6 +14,20 @@ export const RiderPicker = ({
   onSelectRider,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!order) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [order, onClose]);
+
   if (typeof document === 'undefined' || !order) return null;
 
   return createPortal(
@@ -32,8 +47,9 @@ export const RiderPicker = ({
         exit={{ y: 24, opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.22, ease: EASE_SMOOTH }}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
+        className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
       >
+        <div className="mx-auto mt-2.5 h-1 w-12 shrink-0 rounded-full bg-fp-outline sm:hidden" />
         <div className="flex items-center justify-between border-b border-fp-hairline px-5 py-4">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-fp-text">
@@ -47,13 +63,13 @@ export const RiderPicker = ({
             type="button"
             onClick={onClose}
             aria-label="Close rider picker"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <ul className="max-h-[60vh] space-y-2 overflow-y-auto p-4">
+        <ul className="safe-bottom-lg max-h-[60dvh] space-y-2 overflow-y-auto overscroll-contain p-4">
           {riders.map((rider, index) => {
             const isAssigned = order.assignedRiderId === rider.id;
             const isLeastBusy = index === 0;

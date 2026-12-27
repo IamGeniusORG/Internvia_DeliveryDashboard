@@ -144,22 +144,22 @@ export const EarningsView = () => {
               {riderSettings.mileageKmpl} km/L · ₹{riderSettings.fuelPricePerLiter}/L
             </span>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-2.5 text-center sm:text-left">
-            <div className="rounded-xl border border-fp-hairline bg-fp-surface p-3">
-              <p className="text-[11px] font-medium text-fp-muted">Gross Payout</p>
-              <p className="mt-1 tabular-nums text-[18px] font-bold text-fp-text">
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center sm:gap-2.5 sm:text-left">
+            <div className="min-w-0 rounded-xl border border-fp-hairline bg-fp-surface p-2.5 sm:p-3">
+              <p className="truncate text-[11px] font-medium text-fp-muted">Gross</p>
+              <p className="mt-1 tabular-nums text-[15px] font-bold text-fp-text sm:text-[18px]">
                 {formatCurrency(earningsSummary.totalPayout)}
               </p>
             </div>
-            <div className="rounded-xl border border-fp-hairline bg-fp-surface p-3">
-              <p className="text-[11px] font-medium text-fp-muted">Est. Fuel &amp; Wear</p>
-              <p className="mt-1 tabular-nums text-[18px] font-bold text-fp-crimson">
+            <div className="min-w-0 rounded-xl border border-fp-hairline bg-fp-surface p-2.5 sm:p-3">
+              <p className="truncate text-[11px] font-medium text-fp-muted">Fuel &amp; Wear</p>
+              <p className="mt-1 tabular-nums text-[15px] font-bold text-fp-crimson sm:text-[18px]">
                 -{formatCurrency(shiftProfit.fuelAndWear)}
               </p>
             </div>
-            <div className="rounded-xl border border-fp-emerald/35 bg-fp-emerald-tint/60 p-3">
-              <p className="text-[11px] font-semibold text-fp-on-emerald">Net Profit</p>
-              <p className="mt-1 tabular-nums text-[18px] font-extrabold text-fp-on-emerald">
+            <div className="min-w-0 rounded-xl border border-fp-emerald/35 bg-fp-emerald-tint/60 p-2.5 sm:p-3">
+              <p className="truncate text-[11px] font-semibold text-fp-on-emerald">Net Profit</p>
+              <p className="mt-1 tabular-nums text-[15px] font-extrabold text-fp-on-emerald sm:text-[18px]">
                 {formatCurrency(shiftProfit.netTakeHome)}
               </p>
             </div>

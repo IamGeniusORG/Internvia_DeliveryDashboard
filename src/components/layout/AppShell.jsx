@@ -10,14 +10,14 @@ export const AppShell = ({ children }) => {
   const { theme } = useDashboard();
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-clip bg-fp-surface text-fp-text">
+    <div className="flex min-h-dvh w-full overflow-x-clip bg-fp-surface text-fp-text">
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader />
-        <main className="w-full flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-5 md:pb-8 lg:px-8 xl:px-10">
+        <main className="w-full flex-1 px-3.5 py-3.5 pb-28 sm:px-6 sm:py-5 md:pb-8 lg:px-8 xl:px-10">
           {children}
         </main>
       </div>

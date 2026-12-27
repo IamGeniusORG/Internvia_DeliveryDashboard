@@ -89,4 +89,15 @@ describe('computeTrueProfit', () => {
     expect(Number.isFinite(res.fuelCost)).toBe(true);
     expect(res.verdict).toBe('skip');
   });
+
+  it('guards against cleared/NaN string settings without producing NaN', () => {
+    const res = computeTrueProfit(
+      { distanceKm: 3.5, grossPayout: 85, travelMinutes: 15, predictedWaitMinutes: 2 },
+      { mileageKmpl: '', fuelPricePerLiter: 'abc', wearCostPerKm: '', minNetProfit: NaN }
+    );
+    expect(Number.isFinite(res.fuelCost)).toBe(true);
+    expect(Number.isFinite(res.wearCost)).toBe(true);
+    expect(Number.isFinite(res.netProfit)).toBe(true);
+    expect(Number.isFinite(res.hourlyRate)).toBe(true);
+  });
 });

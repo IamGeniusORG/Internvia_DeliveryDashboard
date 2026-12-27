@@ -189,7 +189,7 @@ export const StorefrontView = () => {
     (pureVeg ? 1 : 0);
 
   return (
-    <div id="top" className="theme-page min-h-screen w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
+    <div id="top" className="theme-page min-h-dvh w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
       {/* Sticky header */}
       <header className="theme-header sticky top-0 z-30 border-b border-slate-100 bg-white/95 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B0D12]/90">
         <div className="flex w-full flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-10 xl:px-14">

@@ -25,10 +25,16 @@ export const BottomNav = () => {
               type="button"
               onClick={() => setActiveTab(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[12px] font-semibold transition-colors duration-150 ${
+              className={`relative flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[12px] font-semibold transition-colors duration-150 active:scale-[0.97] ${
                 isActive ? 'text-fp-crimson' : 'text-fp-muted hover:text-fp-text'
               }`}
             >
+              {isActive ? (
+                <span
+                  className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-fp-crimson"
+                  aria-hidden="true"
+                />
+              ) : null}
               <Icon className="h-5 w-5" aria-hidden="true" />
               <span className="truncate">{label}</span>
             </button>

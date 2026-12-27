@@ -48,7 +48,7 @@ export const TripHistoryList = ({ deliveredOrders }) => {
               aria-label="Sort trip payouts"
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value)}
-              className="rounded-lg border border-fp-hairline bg-fp-card px-2 py-1 text-[11px] font-semibold text-fp-text outline-none focus:border-fp-crimson"
+              className="min-h-[38px] rounded-lg border border-fp-hairline bg-fp-card px-2.5 py-1 text-base font-semibold text-fp-text outline-none focus:border-fp-crimson sm:min-h-[32px] sm:text-[11px]"
             >
               <option value="recent">Recent</option>
               <option value="payout">Top pay</option>
@@ -77,7 +77,7 @@ export const TripHistoryList = ({ deliveredOrders }) => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPaymentFilter(pill.id)}
-                className={`min-h-[30px] rounded-full border px-3 tabular-nums text-[11px] font-semibold transition-colors ${
+                className={`min-h-[38px] rounded-full border px-3.5 tabular-nums text-[12px] font-semibold transition-colors sm:min-h-[32px] sm:text-[11px] ${
                   active
                     ? 'border-fp-crimson/40 bg-fp-crimson text-white'
                     : 'border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'

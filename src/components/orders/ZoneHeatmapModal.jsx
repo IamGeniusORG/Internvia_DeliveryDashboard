@@ -73,9 +73,10 @@ export const ZoneHeatmapModal = ({
         exit={{ y: 24, opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.22, ease: EASE_SMOOTH }}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
+        className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[24px] border border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:rounded-[24px]"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-fp-hairline bg-fp-card px-5 py-4">
+        <div className="mx-auto mt-2.5 h-1 w-12 shrink-0 rounded-full bg-fp-outline sm:hidden" />
+        <div className="flex shrink-0 items-center justify-between border-b border-fp-hairline bg-fp-card px-5 py-4">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-fp-emerald-tint text-fp-on-emerald">
               <Flame className="h-4 w-4" aria-hidden="true" />
@@ -93,13 +94,13 @@ export const ZoneHeatmapModal = ({
             type="button"
             onClick={onClose}
             aria-label="Close heatmap"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4 p-4 sm:p-5">
+        <div className="safe-bottom-lg flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {/* Best Spot Recommendation Banner */}
           {bestZone ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-fp-emerald/40 bg-fp-emerald-tint/60 px-4 py-3">

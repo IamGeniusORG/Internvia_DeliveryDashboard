@@ -183,7 +183,7 @@ export const OrderInspector = ({
             type="button"
             onClick={onClose}
             aria-label="Close trip inspector"
-            className="absolute right-3 top-12 flex h-10 w-10 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface/90 text-fp-text backdrop-blur-md"
+            className="absolute right-3 top-12 flex h-11 w-11 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface/90 text-fp-text backdrop-blur-md active:scale-[0.95]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -197,6 +197,9 @@ export const OrderInspector = ({
             <img
               src={thumb}
               alt={order.restaurantName}
+              onError={(event) => {
+                event.currentTarget.src = '/images/dish-biryani.jpg';
+              }}
               className="h-12 w-12 shrink-0 rounded-[12px] object-cover ring-1 ring-fp-hairline"
             />
             <div className="min-w-0">
@@ -304,35 +307,36 @@ export const OrderInspector = ({
               value={draftAddress}
               onChange={(event) => setDraftAddress(event.target.value)}
               placeholder="Drop-off street address"
-              className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+              className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-base text-fp-text outline-none focus:border-fp-amber sm:text-xs"
             />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
-                type="text"
+                type="tel"
+                inputMode="tel"
                 value={draftPhone}
                 onChange={(event) => setDraftPhone(event.target.value)}
                 placeholder="Customer phone"
-                className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-base text-fp-text outline-none focus:border-fp-amber sm:text-xs"
               />
               <input
                 type="text"
                 value={draftNote}
                 onChange={(event) => setDraftNote(event.target.value)}
                 placeholder="Delivery note (buzzer/gate)"
-                className="min-h-[40px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-xs text-fp-text outline-none focus:border-fp-amber"
+                className="min-h-[44px] w-full rounded-xl border border-fp-hairline bg-fp-card px-3 text-base text-fp-text outline-none focus:border-fp-amber sm:text-xs"
               />
             </div>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingContact(false)}
-                className="min-h-[36px] rounded-xl border border-fp-hairline px-3 text-xs font-semibold text-fp-muted hover:text-fp-text"
+                className="min-h-[42px] rounded-xl border border-fp-hairline px-3.5 text-xs font-semibold text-fp-muted hover:text-fp-text"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[36px] rounded-xl bg-fp-amber px-4 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                className="min-h-[42px] rounded-xl bg-fp-amber px-4 text-xs font-bold text-slate-950 hover:bg-amber-400"
               >
                 Save Update
               </button>
@@ -433,7 +437,7 @@ export const OrderInspector = ({
               <button
                 type="button"
                 onClick={() => onMarkArrived(order.id)}
-                className="min-h-[34px] shrink-0 rounded-lg border border-fp-amber/50 bg-fp-card px-3 text-[11px] font-bold text-fp-text hover:bg-fp-amber-tint hover:text-fp-on-amber"
+                className="min-h-[44px] shrink-0 rounded-lg border border-fp-amber/50 bg-fp-card px-3.5 text-[12px] font-bold text-fp-text hover:bg-fp-amber-tint hover:text-fp-on-amber active:scale-[0.97]"
               >
                 Arrived at Pickup
               </button>
@@ -472,8 +476,8 @@ export const OrderInspector = ({
           </span>
         </div>
 
-        {/* Doorstep COD Quick Bill Change Calculator */}
-        {cashDue ? <CodChangeCalculator codAmount={codAmount} /> : null}
+        {/* Doorstep COD Quick Bill Change Calculator (key resets input on order switch) */}
+        {cashDue ? <CodChangeCalculator key={order.id} codAmount={codAmount} /> : null}
 
         {/* Assigned Rider Card */}
         {assignedRider ? (

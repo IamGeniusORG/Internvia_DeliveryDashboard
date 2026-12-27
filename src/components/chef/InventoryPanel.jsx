@@ -44,7 +44,7 @@ const DrainButton = ({ ingredient, onDrain }) => {
       disabled={available <= 0}
       onClick={trigger}
       title="Drain available stock to 0 to test Auto-86 propagation live"
-      className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`inline-flex min-h-[42px] items-center justify-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[36px] ${
         armed
           ? 'border-rose-500 bg-rose-600 text-white'
           : 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20'
@@ -357,7 +357,7 @@ export const InventoryPanel = ({
                 <button
                   type="button"
                   onClick={() => onRestock(ing.id, restockStep)}
-                  className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 sm:min-h-[36px]"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>+{restockStep}{ing.unit}</span>
@@ -366,7 +366,7 @@ export const InventoryPanel = ({
                   type="button"
                   disabled={ing.available <= 0}
                   onClick={() => onLogSpoilage(ing.id, spoilStep)}
-                  className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-fp-hairline bg-fp-surface px-2.5 text-[11px] font-bold text-fp-muted hover:text-fp-text disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1 rounded-lg border border-fp-hairline bg-fp-surface px-2.5 text-[11px] font-bold text-fp-muted hover:text-fp-text disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[36px]"
                 >
                   <PackageMinus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>-{spoilStep}</span>
@@ -393,7 +393,7 @@ export const InventoryPanel = ({
                 key={f.id}
                 type="button"
                 onClick={() => setLedgerFilter(f.id)}
-                className={`min-h-[32px] shrink-0 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                className={`min-h-[38px] shrink-0 rounded-lg border px-3 text-[11px] font-bold transition-colors sm:min-h-[32px] sm:px-2.5 ${
                   ledgerFilter === f.id
                     ? 'border-amber-400 bg-amber-400 text-slate-950'
                     : 'border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text'

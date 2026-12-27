@@ -48,9 +48,9 @@ export const TopHeader = () => {
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/90 backdrop-blur-md">
+    <header className="safe-top sticky top-0 z-30 border-b border-fp-hairline bg-fp-surface/95 backdrop-blur-md">
       {/* Desktop telemetry header matching Stitch orders_desktop */}
-      <div className="flex w-full items-center justify-between gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8 xl:px-10">
+      <div className="flex w-full items-center justify-between gap-2 px-3.5 py-2 sm:gap-3 sm:px-6 sm:py-3 lg:px-8 xl:px-10">
         <div className="flex min-w-0 items-center gap-3">
           {/* Mobile FleetPulse brand */}
           <div className="flex items-center gap-2 md:hidden">
@@ -134,22 +134,22 @@ export const TopHeader = () => {
             onClick={() => setOutboxOpen(true)}
             title="Offline-First Outbox & Network Simulator"
             aria-label="Open offline outbox"
-            className={`relative inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition-colors ${
+            className={`relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition-colors active:scale-[0.97] ${
               riderSettings.simulateOffline
                 ? 'border-fp-amber/55 bg-fp-amber-tint text-fp-on-amber'
                 : 'border-fp-hairline bg-fp-card text-fp-muted hover:border-fp-emerald/45 hover:text-fp-emerald'
             }`}
           >
             {riderSettings.simulateOffline ? (
-              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <WifiOff className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+              <Wifi className="h-4 w-4" aria-hidden="true" />
             )}
             <span className="hidden sm:inline">
               {riderSettings.simulateOffline ? 'Offline' : 'Net'}
             </span>
             {queuedOutboxCount > 0 ? (
-              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-fp-amber px-1 tabular-nums text-[9px] font-extrabold text-slate-950">
+              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-fp-amber px-1 tabular-nums text-[10px] font-extrabold text-slate-950">
                 {queuedOutboxCount}
               </span>
             ) : null}
@@ -161,7 +161,7 @@ export const TopHeader = () => {
             aria-pressed={autoDispatch}
             title="Toggle real-time incoming order stream"
             aria-label="Toggle live order feed"
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors active:scale-[0.97] ${
               autoDispatch
                 ? 'border-fp-emerald/40 bg-fp-emerald-tint text-fp-on-emerald'
                 : 'border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'
@@ -180,7 +180,7 @@ export const TopHeader = () => {
             onClick={openShareCard}
             aria-label="Share project card"
             title="Share project card"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-fp-hairline bg-fp-card text-fp-muted transition-colors hover:border-fp-crimson/50 hover:text-fp-text"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-fp-hairline bg-fp-card text-fp-muted transition-colors hover:border-fp-crimson/50 hover:text-fp-text active:scale-[0.97]"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -190,10 +190,10 @@ export const TopHeader = () => {
             onClick={resetConfirm.trigger}
             aria-label={resetConfirm.armed ? 'Tap again to confirm reset' : 'Reset shift data'}
             title={resetConfirm.armed ? 'Tap again to confirm reset' : 'Reset shift data'}
-            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border transition-colors ${
+            className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl border transition-colors active:scale-[0.97] ${
               resetConfirm.armed
                 ? 'border-fp-amber/60 bg-fp-amber-tint px-2.5 text-[11px] font-bold text-fp-on-amber'
-                : 'w-9 border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'
+                : 'w-10 border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'
             }`}
           >
             {resetConfirm.armed ? (
@@ -208,8 +208,8 @@ export const TopHeader = () => {
         </div>
       </div>
 
-      {/* Mobile portal switcher row (< 640px) to prevent 360px crowding */}
-      <div className="border-t border-fp-hairline/70 px-4 py-1.5 sm:hidden">
+      {/* Mobile portal switcher row (< 640px) — compact, single-line labels */}
+      <div className="border-t border-fp-hairline/70 px-3.5 py-1.5 sm:hidden">
         <nav
           aria-label="Switch portal mobile"
           className="grid grid-cols-3 rounded-full border border-fp-hairline bg-fp-card p-0.5"
@@ -221,7 +221,7 @@ export const TopHeader = () => {
                 key={id}
                 type="button"
                 onClick={() => setAppMode(id)}
-                className={`min-h-[30px] rounded-full text-[11px] font-semibold transition-colors ${
+                className={`min-h-[36px] whitespace-nowrap rounded-full text-[12px] font-semibold transition-colors ${
                   isCurrent ? 'bg-fp-crimson text-white' : 'text-fp-muted'
                 }`}
               >
@@ -232,8 +232,8 @@ export const TopHeader = () => {
         </nav>
       </div>
 
-      {/* Mobile secondary bar: Zone + Online toggle (matches Stitch earnings/metrics mobile screens) */}
-      <div className="flex items-center justify-between gap-2 border-t border-fp-hairline/70 px-4 py-2 md:hidden">
+      {/* Mobile secondary bar: Zone + Online toggle */}
+      <div className="flex items-center justify-between gap-2 border-t border-fp-hairline/70 px-3.5 py-1.5 md:hidden">
         <LocationTrigger variant="cockpit" />
 
         <button
@@ -241,7 +241,7 @@ export const TopHeader = () => {
           role="switch"
           aria-checked={isOnline}
           onClick={toggleOnline}
-          className={`inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+          className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border px-3 text-[12px] font-semibold transition-colors active:scale-[0.97] ${
             isOnline
               ? 'border-fp-emerald/40 bg-fp-emerald-tint text-fp-on-emerald'
               : 'border-fp-crimson/40 bg-fp-crimson-tint text-fp-on-crimson-tint'

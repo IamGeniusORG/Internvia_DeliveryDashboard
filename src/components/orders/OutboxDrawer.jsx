@@ -62,16 +62,17 @@ export const OutboxDrawer = ({
       role="dialog"
       aria-modal="true"
       aria-label="Offline Outbox Inspector"
-      className="fixed inset-0 z-[9999] flex justify-end bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-stretch sm:justify-end"
     >
       <motion.div
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        initial={{ y: 40, opacity: 0.9 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 40, opacity: 0 }}
         transition={{ duration: 0.24, ease: EASE_SMOOTH }}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col border-l border-fp-hairline bg-fp-card text-fp-text shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-t-[24px] border-t border-fp-hairline bg-fp-card text-fp-text shadow-2xl sm:h-dvh sm:max-h-dvh sm:rounded-none sm:border-l sm:border-t-0"
       >
+        <div className="mx-auto mt-2.5 h-1 w-12 shrink-0 rounded-full bg-fp-outline sm:hidden" />
         <div className="flex items-center justify-between border-b border-fp-hairline px-5 py-4">
           <div className="flex items-center gap-2.5">
             <span
@@ -100,7 +101,7 @@ export const OutboxDrawer = ({
             type="button"
             onClick={onClose}
             aria-label="Close outbox drawer"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -169,7 +170,7 @@ export const OutboxDrawer = ({
         </div>
 
         {/* Outbox Queue Log */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4">
           {outboxOps.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-fp-hairline bg-fp-surface p-8 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-fp-emerald" />
@@ -223,11 +224,11 @@ export const OutboxDrawer = ({
         </div>
 
         {resolvedCount > 0 ? (
-          <div className="border-t border-fp-hairline p-4">
+          <div className="safe-bottom-lg border-t border-fp-hairline p-4">
             <button
               type="button"
               onClick={onClearResolved}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-fp-hairline bg-fp-surface text-[12px] font-semibold text-fp-muted hover:text-fp-text"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-fp-hairline bg-fp-surface text-[12px] font-semibold text-fp-muted hover:text-fp-text"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Clear {resolvedCount} resolved log{resolvedCount === 1 ? '' : 's'}</span>

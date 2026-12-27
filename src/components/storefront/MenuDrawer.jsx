@@ -121,13 +121,13 @@ export const MenuDrawer = ({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search dishes in menu..."
-              className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B]"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base text-slate-900 outline-none focus:border-brand focus:bg-white dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#1B1F2B] sm:text-sm"
             />
           </div>
           <button
             type="button"
             onClick={() => setVegOnly((prev) => !prev)}
-            className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors ${
+            className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors ${
               vegOnly
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
                 : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-300'
@@ -249,11 +249,11 @@ export const MenuDrawer = ({
 
         {/* Sticky cart CTA */}
         {cartCount > 0 ? (
-          <div className="border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
+          <div className="safe-bottom-lg border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
             <button
               type="button"
               onClick={onOpenCart}
-              className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover"
+              className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover active:scale-[0.98]"
             >
               <span className="inline-flex items-center gap-2 tabular-nums">
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
