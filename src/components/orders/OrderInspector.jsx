@@ -6,11 +6,14 @@ import {
   Bike,
   CheckCircle2,
   CheckSquare,
+  Clock,
   ExternalLink,
+  Fuel,
   Navigation,
   Pencil,
   Phone,
   Square,
+  Timer,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +27,7 @@ import {
   ORDER_STAGES,
   STAGE_LABELS,
 } from '@/shared/orderWorkflow';
+import { checkCodLimit } from '@/domain/cod';
 import { getOrderPayout } from '@/utils/calculations';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import { formatCurrency, formatTime } from '@/utils/formatters';
@@ -34,6 +38,7 @@ import { RouteMap } from '@/components/orders/RouteMap';
 import { FullScreenMapModal } from '@/components/orders/FullScreenMapModal';
 import { OrderTimeline } from '@/components/orders/OrderTimeline';
 import { RiderPicker } from '@/components/orders/RiderPicker';
+import { CodChangeCalculator } from '@/components/orders/CodChangeCalculator';
 
 const PIPELINE_STEPS = [
   { id: ORDER_STAGES.PLACED, label: 'Placed' },
@@ -47,9 +52,14 @@ const PIPELINE_STEPS = [
 export const OrderInspector = ({
   order,
   allOrders = [],
+  profitInfo = null,
+  waitRisk = null,
+  cashHeld = 0,
+  dailyDepositCap = 2000,
   activeRole = 'delivery',
   activeRiderId = 'rider-tanmay',
   isOnline,
+  onMarkArrived,
   onExecuteMove,
   onUpdateContact,
   onClose,
@@ -62,10 +72,19 @@ export const OrderInspector = ({
   const [draftAddress, setDraftAddress] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
   const [draftNote, setDraftNote] = useState('');
+  const [waitNowMs, setWaitNowMs] = useState(() => Date.now());
 
   const cancelConfirm = useConfirmTap(() => {
     if (order) onExecuteMove(order.id, ORDER_STAGES.CANCELLED);
   }, 3000);
+
+  const arrivedAt = order?.arrivedAtRestaurantAt;
+  const stageForTimer = order?.stage;
+  useEffect(() => {
+    if (!arrivedAt || stageForTimer !== ORDER_STAGES.ASSIGNED) return undefined;
+    const id = window.setInterval(() => setWaitNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [arrivedAt, stageForTimer]);
 
   const orderId = order?.id;
   const { reset: resetCancelConfirm } = cancelConfirm;
@@ -90,6 +109,16 @@ export const OrderInspector = ({
   const isCod = isCashPayment(order);
   const cashDue = isCod && order.paymentStatus !== 'paid' && !isCancelled;
   const codAmount = order.customerPaid ?? getOrderPayout(order);
+  const codCheck = cashDue ? checkCodLimit(cashHeld, codAmount, dailyDepositCap) : null;
+  const waitElapsedSecs = arrivedAt
+    ? Math.max(0, Math.floor((waitNowMs - new Date(arrivedAt).getTime()) / 1000))
+    : 0;
+  const waitMinsDisplay = Math.floor(waitElapsedSecs / 60);
+  const waitSecsDisplay = waitElapsedSecs % 60;
+  const canShowArrivalMeter =
+    (activeRole === 'delivery' || activeRole === 'admin') &&
+    stage === ORDER_STAGES.ASSIGNED &&
+    (!order.assignedRiderId || activeRole === 'admin' || order.assignedRiderId === activeRiderId);
   const totalPayout = getOrderPayout(order);
   const thumb = getOrderThumbnail(order.restaurantName);
   const pipelineIdx = PIPELINE_STEPS.findIndex((step) => step.id === stage);
@@ -311,14 +340,117 @@ export const OrderInspector = ({
           </form>
         ) : null}
 
-        {/* COD Cash Collection Banner */}
+        {/* True Profit & Wait Risk Decision Breakdown */}
+        {profitInfo && !isDelivered && !isCancelled ? (
+          <div className="rounded-[12px] border border-fp-hairline bg-fp-surface p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Fuel className="h-4 w-4 text-fp-crimson" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-fp-muted">
+                  True Profit Engine
+                </span>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                  profitInfo.verdict === 'accept'
+                    ? 'border-fp-emerald/40 bg-fp-emerald-tint text-fp-on-emerald'
+                    : profitInfo.verdict === 'skip'
+                      ? 'border-fp-crimson/40 bg-fp-crimson-tint text-fp-on-crimson-tint'
+                      : 'border-fp-amber/40 bg-fp-amber-tint text-fp-on-amber'
+                }`}
+              >
+                {profitInfo.verdict} · ₹{profitInfo.hourlyRate}/hr
+              </span>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-4 gap-2 text-center">
+              <div className="rounded-lg bg-fp-card p-2">
+                <p className="text-[9px] font-medium text-fp-muted">Gross</p>
+                <p className="tabular-nums text-[13px] font-bold text-fp-text">
+                  {formatCurrency(profitInfo.grossPayout)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-fp-card p-2">
+                <p className="text-[9px] font-medium text-fp-muted">Fuel</p>
+                <p className="tabular-nums text-[13px] font-bold text-fp-crimson">
+                  -{formatCurrency(Math.round(profitInfo.fuelCost))}
+                </p>
+              </div>
+              <div className="rounded-lg bg-fp-card p-2">
+                <p className="text-[9px] font-medium text-fp-muted">Wear</p>
+                <p className="tabular-nums text-[13px] font-bold text-fp-amber">
+                  -{formatCurrency(Math.round(profitInfo.wearCost))}
+                </p>
+              </div>
+              <div className="rounded-lg border border-fp-emerald/30 bg-fp-emerald-tint/60 p-2">
+                <p className="text-[9px] font-semibold text-fp-on-emerald">Net</p>
+                <p className="tabular-nums text-[13px] font-extrabold text-fp-on-emerald">
+                  {formatCurrency(Math.round(profitInfo.netProfit))}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-fp-muted">
+              <span>{profitInfo.reason}</span>
+              <span className="tabular-nums">
+                {profitInfo.pickupKm} + {profitInfo.dropKm}
+                {profitInfo.returnDeadKm > 0 ? ` + ${profitInfo.returnDeadKm} ret` : ''} ={' '}
+                <strong className="text-fp-text">{profitInfo.totalKm} km</strong>
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Unpaid Kitchen-Wait Meter & Delay Risk Index */}
+        {waitRisk && !isDelivered && !isCancelled ? (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 text-[12px] ${
+              canShowArrivalMeter && arrivedAt && waitMinsDisplay >= 10
+                ? 'border-fp-crimson/45 bg-fp-crimson-tint text-fp-on-crimson-tint'
+                : waitRisk.level === 'jammed'
+                  ? 'border-fp-crimson/35 bg-fp-crimson-tint/70 text-fp-on-crimson-tint'
+                  : waitRisk.level === 'busy'
+                    ? 'border-fp-amber/35 bg-fp-amber-tint/70 text-fp-on-amber'
+                    : 'border-fp-hairline bg-fp-surface text-fp-muted'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {canShowArrivalMeter && arrivedAt ? (
+                <Timer className="h-4 w-4 shrink-0 animate-pulse" aria-hidden="true" />
+              ) : (
+                <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <div className="min-w-0">
+                <p className="truncate font-bold">
+                  {canShowArrivalMeter && arrivedAt
+                    ? `Waiting: ${waitMinsDisplay}:${String(waitSecsDisplay).padStart(2, '0')}${waitMinsDisplay >= 10 ? ' · Unpaid Wait Alert!' : ''}`
+                    : waitRisk.label}
+                </p>
+                <p className="truncate text-[10px] opacity-85">{waitRisk.reason}</p>
+              </div>
+            </div>
+            {canShowArrivalMeter && !arrivedAt && onMarkArrived ? (
+              <button
+                type="button"
+                onClick={() => onMarkArrived(order.id)}
+                className="min-h-[34px] shrink-0 rounded-lg border border-fp-amber/50 bg-fp-card px-3 text-[11px] font-bold text-fp-text hover:bg-fp-amber-tint hover:text-fp-on-amber"
+              >
+                Arrived at Pickup
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* COD Cash Collection Banner + Float Warning */}
         <div
           className={`flex items-center justify-between gap-3 rounded-[12px] border px-3.5 py-2.5 text-[12px] font-semibold ${
             isCancelled
               ? 'border-fp-crimson/35 bg-fp-crimson-tint text-fp-on-crimson-tint'
-              : cashDue
-                ? 'border-fp-amber/40 bg-fp-amber-tint text-fp-on-amber'
-                : 'border-fp-emerald/30 bg-fp-emerald-tint/70 text-fp-on-emerald'
+              : codCheck?.exceedsCap
+                ? 'border-fp-crimson/45 bg-fp-crimson-tint text-fp-on-crimson-tint'
+                : cashDue
+                  ? 'border-fp-amber/40 bg-fp-amber-tint text-fp-on-amber'
+                  : 'border-fp-emerald/30 bg-fp-emerald-tint/70 text-fp-on-emerald'
           }`}
         >
           <span className="inline-flex min-w-0 items-center gap-2">
@@ -326,17 +458,22 @@ export const OrderInspector = ({
             <span className="truncate">
               {isCancelled
                 ? 'Order cancelled — no collection due'
-                : cashDue
-                  ? `Collect ${formatCurrency(codAmount)} in cash on delivery`
-                  : isCod
-                    ? `Cash collected · ${formatCurrency(codAmount)} paid`
-                    : `Paid online via ${getPaymentLabel(order)}`}
+                : codCheck?.exceedsCap
+                  ? `${codCheck.warning} — deposit cash soon`
+                  : cashDue
+                    ? `Collect ${formatCurrency(codAmount)} in cash on delivery`
+                    : isCod
+                      ? `Cash collected · ${formatCurrency(codAmount)} paid`
+                      : `Paid online via ${getPaymentLabel(order)}`}
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
             {isCancelled ? 'Cancelled' : cashDue ? 'COD Due' : 'Paid'}
           </span>
         </div>
+
+        {/* Doorstep COD Quick Bill Change Calculator */}
+        {cashDue ? <CodChangeCalculator codAmount={codAmount} /> : null}
 
         {/* Assigned Rider Card */}
         {assignedRider ? (

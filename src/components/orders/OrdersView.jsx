@@ -2,10 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
+  Clock,
+  Fuel,
+  Home,
   PackageOpen,
   PauseCircle,
+  SlidersHorizontal,
   Star,
   Users,
+  Wallet,
 } from 'lucide-react';
 import {
   classifyQueueGroup,
@@ -18,6 +23,10 @@ import {
   STAGE_LABELS,
   TEAM_ROLES,
 } from '@/shared/orderWorkflow';
+import { computeTrueProfit } from '@/domain/profit';
+import { computeWaitRisk } from '@/domain/waitRisk';
+import { getOrderStockRisk } from '@/domain/inventory';
+import { getZoneById } from '@/domain/zones';
 import { getOrderPayout } from '@/utils/calculations';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import {
@@ -28,6 +37,7 @@ import {
 import { useDashboard } from '@/hooks/useDashboard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { OrderInspector } from '@/components/orders/OrderInspector';
+import { RiderSettingsModal } from '@/components/orders/RiderSettingsModal';
 
 const STAGE_PROGRESS = {
   [ORDER_STAGES.PLACED]: 1,
@@ -45,7 +55,30 @@ const formatCountdown = (secs) => {
   return `${m}:${String(s).padStart(2, '0')}`;
 };
 
-const QueueCard = ({ order, isSelected, isNeedsYou, nowMs, onClick }) => {
+const VERDICT_BADGE = {
+  accept: {
+    label: 'Accept',
+    className: 'border-fp-emerald/40 bg-fp-emerald-tint text-fp-on-emerald',
+  },
+  borderline: {
+    label: 'Borderline',
+    className: 'border-fp-amber/40 bg-fp-amber-tint text-fp-on-amber',
+  },
+  skip: {
+    label: 'Skip',
+    className: 'border-fp-crimson/45 bg-fp-crimson-tint text-fp-on-crimson-tint',
+  },
+};
+
+const QueueCard = ({
+  order,
+  profitInfo,
+  waitRisk,
+  isSelected,
+  isNeedsYou,
+  nowMs,
+  onClick,
+}) => {
   const stage = order.stage ?? ORDER_STAGES.PLACED;
   const isUrgent = stage === ORDER_STAGES.PLACED || isNeedsYou;
   const filledCount = STAGE_PROGRESS[stage] ?? 1;
@@ -57,6 +90,7 @@ const QueueCard = ({ order, isSelected, isNeedsYou, nowMs, onClick }) => {
       : 'bg-fp-emerald';
   const isCod = isCashPayment(order);
   const rider = getRiderById(order.assignedRiderId);
+  const verdictMeta = profitInfo ? VERDICT_BADGE[profitInfo.verdict] ?? VERDICT_BADGE.borderline : null;
   const secsLeft =
     stage === ORDER_STAGES.PLACED
       ? getPendingCountdownSecs(order.createdAt, nowMs, PENDING_ACCEPT_WINDOW_SECS)
@@ -161,8 +195,54 @@ const QueueCard = ({ order, isSelected, isNeedsYou, nowMs, onClick }) => {
         )}
       </div>
 
+      {/* Decision Engine Strip: Net True Profit, ₹/hr, Verdict & Wait Risk */}
+      {profitInfo && verdictMeta ? (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-fp-hairline/80 bg-fp-surface/80 px-2.5 py-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="tabular-nums text-[12px] font-extrabold text-fp-emerald">
+              {formatCurrency(Math.round(profitInfo.netProfit))} net
+            </span>
+            <span className="tabular-nums text-[10px] font-medium text-fp-muted">
+              ₹{profitInfo.hourlyRate}/hr · {formatCurrency(Math.round(profitInfo.fuelCost))} fuel
+            </span>
+            {profitInfo.headingHome ? (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-fp-emerald-tint px-1.5 py-0.5 text-[9px] font-bold text-fp-on-emerald">
+                <Home className="h-2.5 w-2.5" aria-hidden="true" />
+                Homeward
+              </span>
+            ) : profitInfo.deadEndPenalty ? (
+              <span className="rounded-full bg-fp-crimson-tint px-1.5 py-0.5 text-[9px] font-bold text-fp-on-crimson-tint">
+                Dead-End
+              </span>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {waitRisk ? (
+              <span
+                title={waitRisk.reason}
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 tabular-nums text-[9px] font-bold ${
+                  waitRisk.level === 'jammed'
+                    ? 'bg-fp-crimson-tint text-fp-on-crimson-tint'
+                    : waitRisk.level === 'busy'
+                      ? 'bg-fp-amber-tint text-fp-on-amber'
+                      : 'bg-fp-high text-fp-muted'
+                }`}
+              >
+                <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                ~{waitRisk.estWaitMinutes}m
+              </span>
+            ) : null}
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${verdictMeta.className}`}
+            >
+              {verdictMeta.label}
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {/* Bottom full-width 4-segment slim progress bar */}
-      <div className="mt-3 grid grid-cols-4 gap-1.5" aria-hidden="true">
+      <div className="mt-2.5 grid grid-cols-4 gap-1.5" aria-hidden="true">
         {[1, 2, 3, 4].map((seg) => (
           <span
             key={seg}
@@ -181,10 +261,17 @@ export const OrdersView = () => {
     orders,
     isOnline,
     earningsSummary,
+    cashHeld,
+    codFloatStatus,
+    riderSettings,
+    updateRiderSettings,
+    ingredientsMap,
+    recipesList,
     activeStaffRole,
     activeRiderId,
     setActiveStaffRole,
     executeWorkflowMove,
+    markArrivedAtPickup,
     updateOrderContact,
     toggleOnline,
     resetDemoData,
@@ -193,9 +280,45 @@ export const OrdersView = () => {
   const [queueTab, setQueueTab] = useState('live');
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const roleProfile = getRoleProfile(activeStaffRole);
+  const returnZone = getZoneById(riderSettings.returnZoneId);
+
+  const activeUnpackedTickets = useMemo(
+    () =>
+      orders.filter(
+        (o) => o.stage === ORDER_STAGES.PLACED || o.stage === ORDER_STAGES.CONFIRMED
+      ).length,
+    [orders]
+  );
+
+  // Live True Profit & Kitchen Wait Risk map computed once per settings/queue update
+  const orderInsightsMap = useMemo(() => {
+    const map = new Map();
+    for (const order of orders) {
+      const items = (order.lineItems ?? []).map((li) => ({
+        dishId: li.dishId ?? li.id,
+        quantity: li.quantity ?? 1,
+      }));
+      const stockRisk = getOrderStockRisk(items, ingredientsMap, recipesList);
+      const waitRisk = computeWaitRisk(
+        activeUnpackedTickets,
+        Math.max(10, (order.estimatedMins ?? 22) - 8),
+        stockRisk
+      );
+      const profitInfo = computeTrueProfit(
+        {
+          ...order,
+          predictedWaitMinutes: waitRisk.estWaitMinutes,
+        },
+        riderSettings
+      );
+      map.set(order.id, { profitInfo, waitRisk, stockRisk });
+    }
+    return map;
+  }, [orders, ingredientsMap, recipesList, activeUnpackedTickets, riderSettings]);
 
   // Live 1s timer only while unconfirmed orders are waiting
   const hasPlacedOrders = useMemo(
@@ -338,6 +461,84 @@ export const OrdersView = () => {
         </div>
       </section>
 
+      {/* Live Decision Controls Bar: Bike Settings, Return-Zone Bias & COD Float Guard */}
+      <section
+        aria-label="Rider decision controls"
+        className="flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border border-fp-hairline bg-fp-card px-3.5 py-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-crimson/50"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-fp-crimson" aria-hidden="true" />
+            <span className="tabular-nums">
+              {riderSettings.mileageKmpl} km/L · ₹{riderSettings.fuelPricePerLiter}/L
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateRiderSettings({
+                returnZoneBiasEnabled: !riderSettings.returnZoneBiasEnabled,
+              })
+            }
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+              riderSettings.returnZoneBiasEnabled
+                ? 'border-fp-emerald/45 bg-fp-emerald-tint text-fp-on-emerald'
+                : 'border-fp-hairline bg-fp-surface text-fp-muted hover:text-fp-text'
+            }`}
+          >
+            <Home className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {riderSettings.returnZoneBiasEnabled
+                ? `Heading Home: ${returnZone.label}`
+                : 'Heading Home: Off'}
+            </span>
+          </button>
+
+          <span className="hidden items-center gap-1 rounded-full bg-fp-surface px-2.5 py-1 tabular-nums text-[11px] font-medium text-fp-muted md:inline-flex">
+            <Fuel className="h-3 w-3 text-fp-amber" aria-hidden="true" />
+            Target ₹{riderSettings.targetHourlyRate}/hr
+          </span>
+        </div>
+
+        <div className="flex min-w-[170px] flex-1 items-center gap-2 sm:flex-initial">
+          <Wallet
+            className={`h-4 w-4 shrink-0 ${
+              codFloatStatus.exceedsCap
+                ? 'text-fp-crimson'
+                : codFloatStatus.nearCap
+                  ? 'text-fp-amber'
+                  : 'text-fp-emerald'
+            }`}
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1 sm:w-44">
+            <div className="flex items-center justify-between text-[10px] font-bold">
+              <span className="text-fp-muted">COD Float</span>
+              <span className="tabular-nums text-fp-text">
+                {formatCurrency(cashHeld)} / {formatCurrency(riderSettings.dailyDepositCap)}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-fp-high">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  codFloatStatus.exceedsCap
+                    ? 'bg-fp-crimson'
+                    : codFloatStatus.nearCap
+                      ? 'bg-fp-amber'
+                      : 'bg-fp-emerald'
+                }`}
+                style={{ width: `${codFloatStatus.pctUsed}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Compact Payout & Bonus hero card (mobile / tablet where header pill is hidden) */}
       <section className="rounded-[16px] border border-fp-crimson/35 bg-fp-crimson-tint p-4 xl:hidden">
         <div className="flex items-start justify-between gap-2">
@@ -452,16 +653,21 @@ export const OrdersView = () => {
                     <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-fp-crimson">
                       Needs You · {roleProfile.label} ({needsYouOrders.length})
                     </p>
-                    {needsYouOrders.map((order) => (
-                      <QueueCard
-                        key={order.id}
-                        order={order}
-                        isNeedsYou
-                        nowMs={nowMs}
-                        isSelected={selectedOrder?.id === order.id}
-                        onClick={() => handleSelectOrder(order.id)}
-                      />
-                    ))}
+                    {needsYouOrders.map((order) => {
+                      const insights = orderInsightsMap.get(order.id);
+                      return (
+                        <QueueCard
+                          key={order.id}
+                          order={order}
+                          profitInfo={insights?.profitInfo}
+                          waitRisk={insights?.waitRisk}
+                          isNeedsYou
+                          nowMs={nowMs}
+                          isSelected={selectedOrder?.id === order.id}
+                          onClick={() => handleSelectOrder(order.id)}
+                        />
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-fp-hairline bg-fp-card/50 px-4 py-3 text-center text-[12px] text-fp-muted">
@@ -476,16 +682,21 @@ export const OrdersView = () => {
                     <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-fp-muted">
                       Waiting on Others ({waitingOrders.length})
                     </p>
-                    {waitingOrders.map((order) => (
-                      <QueueCard
-                        key={order.id}
-                        order={order}
-                        isNeedsYou={false}
-                        nowMs={nowMs}
-                        isSelected={selectedOrder?.id === order.id}
-                        onClick={() => handleSelectOrder(order.id)}
-                      />
-                    ))}
+                    {waitingOrders.map((order) => {
+                      const insights = orderInsightsMap.get(order.id);
+                      return (
+                        <QueueCard
+                          key={order.id}
+                          order={order}
+                          profitInfo={insights?.profitInfo}
+                          waitRisk={insights?.waitRisk}
+                          isNeedsYou={false}
+                          nowMs={nowMs}
+                          isSelected={selectedOrder?.id === order.id}
+                          onClick={() => handleSelectOrder(order.id)}
+                        />
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>
@@ -564,9 +775,14 @@ export const OrdersView = () => {
           <OrderInspector
             order={selectedOrder}
             allOrders={orders}
+            profitInfo={selectedOrder ? orderInsightsMap.get(selectedOrder.id)?.profitInfo : null}
+            waitRisk={selectedOrder ? orderInsightsMap.get(selectedOrder.id)?.waitRisk : null}
+            cashHeld={cashHeld}
+            dailyDepositCap={riderSettings.dailyDepositCap}
             activeRole={activeStaffRole}
             activeRiderId={activeRiderId}
             isOnline={isOnline}
+            onMarkArrived={markArrivedAtPickup}
             onExecuteMove={executeWorkflowMove}
             onUpdateContact={updateOrderContact}
           />
@@ -599,15 +815,31 @@ export const OrdersView = () => {
               <OrderInspector
                 order={selectedOrder}
                 allOrders={orders}
+                profitInfo={orderInsightsMap.get(selectedOrder.id)?.profitInfo}
+                waitRisk={orderInsightsMap.get(selectedOrder.id)?.waitRisk}
+                cashHeld={cashHeld}
+                dailyDepositCap={riderSettings.dailyDepositCap}
                 activeRole={activeStaffRole}
                 activeRiderId={activeRiderId}
                 isOnline={isOnline}
+                onMarkArrived={markArrivedAtPickup}
                 onExecuteMove={executeWorkflowMove}
                 onUpdateContact={updateOrderContact}
                 onClose={() => setMobileSheetOpen(false)}
               />
             </motion.div>
           </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Bike & Profit Engine Settings Sheet */}
+      <AnimatePresence>
+        {settingsOpen ? (
+          <RiderSettingsModal
+            settings={riderSettings}
+            onSave={updateRiderSettings}
+            onClose={() => setSettingsOpen(false)}
+          />
         ) : null}
       </AnimatePresence>
     </div>

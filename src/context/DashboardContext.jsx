@@ -7,6 +7,11 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, seedFleetDbIfEmpty } from '@/db/fleetDb';
+import { DEFAULT_RIDER_SETTINGS } from '@/domain/profit';
+import { checkCodLimit } from '@/domain/cod';
+import { resetDemoDatabase } from '@/domain/inventoryTransactions';
 import { DashboardContext } from '@/context/context';
 import { createSeedState } from '@/data/mockData';
 import { RESTAURANTS } from '@/data/restaurants';
@@ -276,6 +281,7 @@ export const DashboardProvider = ({ children }) => {
     kitchenOpen = true,
     activeStaffRole = 'delivery',
     activeRiderId = 'rider-tanmay',
+    codDepositedAmount = 0,
     shiftStartedAt,
     orders,
     rejectedCount,
@@ -283,6 +289,42 @@ export const DashboardProvider = ({ children }) => {
     weeklyEarnings,
     notifications = [],
   } = state;
+
+  // Boot & idempotently seed Dexie FleetPulseDB once on mount
+  useEffect(() => {
+    seedFleetDbIfEmpty().catch(() => {
+      // Safe fallback in restricted private browsing modes without IndexedDB
+    });
+  }, []);
+
+  const settingsRows = useLiveQuery(() => db.settings.toArray(), [], null);
+  const ingredientsList = useLiveQuery(() => db.ingredients.toArray(), [], []);
+  const recipesList = useLiveQuery(() => db.recipes.toArray(), [], []);
+  const waitLogsList = useLiveQuery(() => db.wait_logs.toArray(), [], []);
+
+  const riderSettings = useMemo(() => {
+    if (!settingsRows || settingsRows.length === 0) return DEFAULT_RIDER_SETTINGS;
+    const map = {};
+    for (const row of settingsRows) {
+      map[row.key] = row.value;
+    }
+    return { ...DEFAULT_RIDER_SETTINGS, ...map };
+  }, [settingsRows]);
+
+  const ingredientsMap = useMemo(
+    () => new Map((ingredientsList ?? []).map((ing) => [ing.id, ing])),
+    [ingredientsList]
+  );
+
+  const updateRiderSettings = useCallback(async (patch = {}) => {
+    const entries = Object.entries(patch).map(([key, value]) => ({ key, value }));
+    if (entries.length === 0) return;
+    try {
+      await db.settings.bulkPut(entries);
+    } catch {
+      // Ignore IndexedDB quota/privacy failures
+    }
+  }, []);
 
   const prevOrdersRef = useRef(orders);
 
@@ -301,6 +343,7 @@ export const DashboardProvider = ({ children }) => {
       kitchenOpen,
       activeStaffRole,
       activeRiderId,
+      codDepositedAmount,
       shiftStartedAt,
       orders,
       rejectedCount,
@@ -321,6 +364,7 @@ export const DashboardProvider = ({ children }) => {
     kitchenOpen,
     activeStaffRole,
     activeRiderId,
+    codDepositedAmount,
     shiftStartedAt,
     orders,
     rejectedCount,
@@ -538,6 +582,25 @@ export const DashboardProvider = ({ children }) => {
 
       const rider = riderId ? getRiderById(riderId) : null;
       const stageLabel = STAGE_LABELS[targetStage] ?? targetStage;
+      if (targetStage === ORDER_STAGES.PICKED_UP && order?.arrivedAtRestaurantAt) {
+        const arrivedMs = new Date(order.arrivedAtRestaurantAt).getTime();
+        const pickedUpIso = new Date().toISOString();
+        const pickMs = new Date(pickedUpIso).getTime();
+        const waitMinutes =
+          Number.isFinite(arrivedMs) && pickMs >= arrivedMs
+            ? Math.max(1, Math.round((pickMs - arrivedMs) / 60000))
+            : 1;
+        db.wait_logs
+          .add({
+            orderId: order.id,
+            restaurantId: order.restaurantId || order.restaurantName.toLowerCase().replace(/\W+/g, '-'),
+            restaurantName: order.restaurantName,
+            waitMinutes,
+            arrivedAt: order.arrivedAtRestaurantAt,
+            pickedUpAt: pickedUpIso,
+          })
+          .catch(() => {});
+      }
       if (targetStage === ORDER_STAGES.ASSIGNED && rider) {
         pushToast(
           `Assigned to ${rider.name}`,
@@ -983,16 +1046,34 @@ export const DashboardProvider = ({ children }) => {
     dispatch({ type: ACTION_TYPES.SET_ORDER_FILTER, payload: filter });
   }, []);
 
+  const markArrivedAtPickup = useCallback(
+    (orderId) => {
+      const order = orders.find((item) => item.id === orderId);
+      if (!order || order.arrivedAtRestaurantAt) return;
+      dispatch({
+        type: ACTION_TYPES.MARK_ARRIVED_AT_PICKUP,
+        payload: { orderId, nowIso: new Date().toISOString() },
+      });
+      pushToast(
+        'Wait meter started',
+        `Tracking pickup wait at ${order.restaurantName}.`,
+        'info'
+      );
+    },
+    [orders, pushToast]
+  );
+
   const resetDemoData = useCallback(() => {
     clearDashboardState();
     setTrackedOrderIds([]);
+    resetDemoDatabase().catch(() => {});
     dispatch({
       type: ACTION_TYPES.RESET_DEMO_DATA,
       payload: createSeedState(),
     });
     pushToast(
       'Shift reset',
-      'Orders, earnings, and metrics are ready for a fresh shift.',
+      'Orders, earnings, metrics, and local inventory are ready for a fresh shift.',
       'info'
     );
   }, [pushToast]);
@@ -1106,6 +1187,29 @@ export const DashboardProvider = ({ children }) => {
     () => calculateEarningsSummary(orders, weeklyEarnings),
     [orders, weeklyEarnings]
   );
+  const cashHeld = useMemo(
+    () => Math.max(0, earningsSummary.cashCollected - (Number(codDepositedAmount) || 0)),
+    [earningsSummary.cashCollected, codDepositedAmount]
+  );
+  const codFloatStatus = useMemo(
+    () => checkCodLimit(cashHeld, 0, riderSettings.dailyDepositCap),
+    [cashHeld, riderSettings.dailyDepositCap]
+  );
+  const depositCodCash = useCallback(() => {
+    if (cashHeld <= 0) {
+      pushToast('Float already clear', 'No pending COD cash held to deposit.', 'info');
+      return;
+    }
+    dispatch({
+      type: ACTION_TYPES.DEPOSIT_COD_CASH,
+      payload: { amount: cashHeld },
+    });
+    pushToast(
+      'Cash deposited',
+      `${formatCurrency(cashHeld)} cleared from COD drawer float.`,
+      'success'
+    );
+  }, [cashHeld, pushToast]);
   const metrics = useMemo(
     () => calculatePartnerMetrics(orders, rejectedCount, dailyTargetOrders),
     [orders, rejectedCount, dailyTargetOrders]
@@ -1139,6 +1243,17 @@ export const DashboardProvider = ({ children }) => {
       kitchenOpen,
       activeStaffRole,
       activeRiderId,
+      codDepositedAmount,
+      cashHeld,
+      codFloatStatus,
+      riderSettings,
+      updateRiderSettings,
+      ingredientsList,
+      ingredientsMap,
+      recipesList,
+      waitLogsList,
+      markArrivedAtPickup,
+      depositCodCash,
       notifications,
       unreadNotificationsCount,
       shiftStartedAt,
@@ -1208,6 +1323,17 @@ export const DashboardProvider = ({ children }) => {
       kitchenOpen,
       activeStaffRole,
       activeRiderId,
+      codDepositedAmount,
+      cashHeld,
+      codFloatStatus,
+      riderSettings,
+      updateRiderSettings,
+      ingredientsList,
+      ingredientsMap,
+      recipesList,
+      waitLogsList,
+      markArrivedAtPickup,
+      depositCodCash,
       notifications,
       unreadNotificationsCount,
       shiftStartedAt,

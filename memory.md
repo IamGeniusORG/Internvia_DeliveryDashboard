@@ -62,3 +62,17 @@
 
 ## Latest Simplification
 - Removed unnecessary `server/`, `supabase/`, `src/lib/`, `src/services/`, `.env.example`, `@supabase/supabase-js`, and `socket.io-client` to keep Step 1 lightweight, zero-config, and review-ready.
+
+## Differentiator Upgrade — Phase Progress (Dexie.js + Decision Engines)
+- **[x] Phase 1 — Dexie.js Database, Seed Data & Pure Domain Engines:**
+  - Installed `dexie`, `dexie-react-hooks`, and devDep `fake-indexeddb`.
+  - Created `src/db/fleetDb.js` (`FleetPulseDB` with 7 stores: `ingredients`, `recipes`, `stock_ledger`, `stock_reservations`, `outbox`, `wait_logs`, `settings`) + idempotent `seedFleetDbIfEmpty()` (14 raw ingredients with `Burger Bun` intentionally low at 4 pcs, BOM recipes covering all 121 dishes, historical ledger entries, 4 wait logs, default rider settings).
+  - Created pure zero-React domain engines: `src/domain/zones.js`, `src/domain/profit.js`, `src/domain/inventory.js`, `src/domain/cod.js`, `src/domain/waitRisk.js`, `src/domain/heatmap.js`.
+  - Created atomic transactional helpers in `src/domain/inventoryTransactions.js` (`reserveOrderStock`, `commitOrderStock`, `releaseOrderStock`, `restockIngredient`, `logSpoilage`, `drainIngredientToZero`, `resetDemoDatabase`).
+  - Added 6 Vitest test suites (`profit.test.js`, `inventory.test.js`, `cod.test.js`, `waitRisk.test.js`, `heatmap.test.js`, `inventoryTransactions.test.js` using real IndexedDB via `fake-indexeddb`).
+- **[x] Phase 2 — FleetPulse Decision Engine (`Orders` & `Earnings` Tabs):**
+  - Wired Dexie `useLiveQuery` (`settings`, `ingredients`, `recipes`, `wait_logs`) and `seedFleetDbIfEmpty()` inside `DashboardContext.jsx`, added `MARK_ARRIVED_AT_PICKUP` and `DEPOSIT_COD_CASH` reducer actions (plus `codDepositedAmount` persistence in `storage.js`), and logged pickup wait durations into `db.wait_logs` on `PICKED_UP`.
+  - Created `RiderSettingsModal.jsx` (Bike Mileage slider, Petrol Price, Wear/km, Target ₹/hr, COD Float Cap, and 1-tap Heading Home / Return Zone selector) and `CodChangeCalculator.jsx` (Quick Bill Tender Chips `Exact`, `₹200`, `₹500`, `₹1,000`, `₹2,000` + custom input).
+  - Upgraded `OrdersView.jsx` with the Decision Controls Bar, live True Profit / `₹/hr` / fuel burn / `Accept`·`Borderline`·`Skip` pills + `Homeward`/`Dead-End` badges, and live `Wait Risk` pills powered by un-packed tickets + Dexie stock risk.
+  - Upgraded `OrderInspector.jsx` with the full True Profit breakdown grid, live ticking Unpaid Kitchen-Wait Stopwatch (`Arrived at Pickup`, emerald/amber/crimson alerts), COD Float Cap breach warning, and embedded `CodChangeCalculator`.
+  - Upgraded `EarningsView.jsx` with Gross vs. Est. Fuel & Wear vs. Net Take-Home profit breakdown and the COD Cash Drawer card with a 2-tap guarded `Deposit Cash` action.

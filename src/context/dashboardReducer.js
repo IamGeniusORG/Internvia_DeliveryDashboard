@@ -30,6 +30,8 @@ export const ACTION_TYPES = Object.freeze({
   EXECUTE_WORKFLOW_MOVE: 'EXECUTE_WORKFLOW_MOVE',
   UPDATE_ORDER_CONTACT: 'UPDATE_ORDER_CONTACT',
   ADVANCE_ORDER_STATUS: 'ADVANCE_ORDER_STATUS',
+  MARK_ARRIVED_AT_PICKUP: 'MARK_ARRIVED_AT_PICKUP',
+  DEPOSIT_COD_CASH: 'DEPOSIT_COD_CASH',
   REJECT_ORDER: 'REJECT_ORDER',
   PLACE_ORDER: 'PLACE_ORDER',
   RATE_ORDER: 'RATE_ORDER',
@@ -57,6 +59,7 @@ export const createInitialState = (persistedData) => ({
   kitchenOpen: true,
   activeStaffRole: 'delivery',
   activeRiderId: 'rider-tanmay',
+  codDepositedAmount: 0,
   notifications: [],
   ...persistedData,
   appMode: APP_MODES.LANDING,
@@ -146,6 +149,14 @@ export const dashboardReducer = (state, action) => {
         }
         if (targetStage === ORDER_STAGES.DELIVERED && isCashPayment(order)) {
           actionText = 'Delivered · cash marked paid';
+        }
+        if (targetStage === ORDER_STAGES.PICKED_UP && order.arrivedAtRestaurantAt) {
+          const arrivedMs = new Date(order.arrivedAtRestaurantAt).getTime();
+          const pickMs = new Date(timestamp).getTime();
+          if (Number.isFinite(arrivedMs) && Number.isFinite(pickMs) && pickMs >= arrivedMs) {
+            const waitedMins = Math.max(1, Math.round((pickMs - arrivedMs) / 60000));
+            actionText = `Picked up after ${waitedMins}m kitchen wait`;
+          }
         }
 
         const basePatch = {
@@ -397,6 +408,46 @@ export const dashboardReducer = (state, action) => {
       };
     }
 
+    case ACTION_TYPES.MARK_ARRIVED_AT_PICKUP: {
+      const { orderId, nowIso } = action.payload;
+      const targetOrder = state.orders.find((order) => order.id === orderId);
+      if (!targetOrder) return state;
+      if (targetOrder.arrivedAtRestaurantAt) return state;
+      const timestamp = nowIso ?? new Date().toISOString();
+      const rider = getRiderById(targetOrder.assignedRiderId) ?? { name: PARTNER_PROFILE.name };
+
+      return {
+        ...state,
+        orders: state.orders.map((order) => {
+          if (order.id !== orderId) return order;
+          const baseTimeline = Array.isArray(order.timeline) ? order.timeline : [];
+          return {
+            ...order,
+            arrivedAtRestaurantAt: timestamp,
+            timeline: [
+              ...baseTimeline,
+              createTimelineEntry({
+                action: 'Arrived at pickup counter',
+                actor: rider.name,
+                role: 'Rider',
+                timestamp,
+              }),
+            ],
+          };
+        }),
+      };
+    }
+
+    case ACTION_TYPES.DEPOSIT_COD_CASH: {
+      const { amount = 0 } = action.payload ?? {};
+      const safeAmount = Math.max(0, Number(amount) || 0);
+      if (safeAmount <= 0) return state;
+      return {
+        ...state,
+        codDepositedAmount: (Number(state.codDepositedAmount) || 0) + safeAmount,
+      };
+    }
+
     case ACTION_TYPES.REJECT_ORDER: {
       const { orderId } = action.payload;
       const targetOrder = state.orders.find((order) => order.id === orderId);
@@ -444,6 +495,7 @@ export const dashboardReducer = (state, action) => {
     case ACTION_TYPES.RESET_DEMO_DATA:
       return {
         ...createInitialState(action.payload ?? createSeedState()),
+        codDepositedAmount: 0,
         appMode: state.appMode,
       };
 

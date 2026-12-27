@@ -1,25 +1,58 @@
 import { useMemo } from 'react';
 import {
   CheckCircle2,
+  Fuel,
   Lock,
   TrendingDown,
   TrendingUp,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import { INCENTIVE_TIERS, ORDER_STATUS } from '@/utils/constants';
+import { computeTrueProfit } from '@/domain/profit';
 import { formatCurrency } from '@/utils/formatters';
+import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { useDashboard } from '@/hooks/useDashboard';
 import { EarningsChart } from '@/components/earnings/EarningsChart';
 import { TripHistoryList } from '@/components/earnings/TripHistoryList';
 
 export const EarningsView = () => {
-  const { orders, earningsSummary, dailyChartData, weeklyChartData } =
-    useDashboard();
+  const {
+    orders,
+    earningsSummary,
+    dailyChartData,
+    weeklyChartData,
+    cashHeld,
+    codFloatStatus,
+    riderSettings,
+    depositCodCash,
+  } = useDashboard();
+
+  const depositConfirm = useConfirmTap(depositCodCash, 3000);
 
   const deliveredOrders = useMemo(
     () => orders.filter((order) => order.status === ORDER_STATUS.DELIVERED),
     [orders]
   );
+
+  // Live Gross vs. Fuel/Wear vs. Net Take-Home across delivered orders
+  const shiftProfit = useMemo(() => {
+    let totalFuel = 0;
+    let totalWear = 0;
+    for (const order of deliveredOrders) {
+      const calc = computeTrueProfit(order, riderSettings);
+      totalFuel += calc.fuelCost;
+      totalWear += calc.wearCost;
+    }
+    const fuelAndWear = Math.round(totalFuel + totalWear);
+    const netTakeHome = Math.max(0, Math.round(earningsSummary.totalPayout - fuelAndWear));
+    return {
+      totalFuel: Math.round(totalFuel),
+      totalWear: Math.round(totalWear),
+      fuelAndWear,
+      netTakeHome,
+    };
+  }, [deliveredOrders, riderSettings, earningsSummary.totalPayout]);
 
   const deltaPct = earningsSummary.deltaVsYesterdayPct;
   const deltaPositive = deltaPct !== null && deltaPct >= 0;
@@ -99,7 +132,88 @@ export const EarningsView = () => {
         </div>
       </section>
 
-      {/* Stitch Daily Incentive Milestones Card */}
+      {/* True Net Profit (After Fuel & Wear) + COD Float Guard Row */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-[16px] border border-fp-hairline bg-fp-card p-5 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 text-[15px] font-bold text-fp-text">
+              <Fuel className="h-4 w-4 text-fp-emerald" aria-hidden="true" />
+              <span>Gross vs. Net Take-Home</span>
+            </h2>
+            <span className="tabular-nums text-[11px] font-medium text-fp-muted">
+              {riderSettings.mileageKmpl} km/L · ₹{riderSettings.fuelPricePerLiter}/L
+            </span>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2.5 text-center sm:text-left">
+            <div className="rounded-xl border border-fp-hairline bg-fp-surface p-3">
+              <p className="text-[11px] font-medium text-fp-muted">Gross Payout</p>
+              <p className="mt-1 tabular-nums text-[18px] font-bold text-fp-text">
+                {formatCurrency(earningsSummary.totalPayout)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-fp-hairline bg-fp-surface p-3">
+              <p className="text-[11px] font-medium text-fp-muted">Est. Fuel &amp; Wear</p>
+              <p className="mt-1 tabular-nums text-[18px] font-bold text-fp-crimson">
+                -{formatCurrency(shiftProfit.fuelAndWear)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-fp-emerald/35 bg-fp-emerald-tint/60 p-3">
+              <p className="text-[11px] font-semibold text-fp-on-emerald">Net Profit</p>
+              <p className="mt-1 tabular-nums text-[18px] font-extrabold text-fp-on-emerald">
+                {formatCurrency(shiftProfit.netTakeHome)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-[16px] border border-fp-hairline bg-fp-card p-5 lg:col-span-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="inline-flex items-center gap-2 text-[15px] font-bold text-fp-text">
+                <Wallet className="h-4 w-4 text-fp-amber" aria-hidden="true" />
+                <span>COD Cash Drawer</span>
+              </h2>
+              <span className="tabular-nums text-[12px] font-bold text-fp-text">
+                {formatCurrency(cashHeld)} / {formatCurrency(riderSettings.dailyDepositCap)}
+              </span>
+            </div>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-fp-high">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  codFloatStatus.exceedsCap
+                    ? 'bg-fp-crimson'
+                    : codFloatStatus.nearCap
+                      ? 'bg-fp-amber'
+                      : 'bg-fp-emerald'
+                }`}
+                style={{ width: `${codFloatStatus.pctUsed}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-fp-muted">
+              {codFloatStatus.warning ||
+                `${formatCurrency(codFloatStatus.remainingBefore)} headroom before daily deposit cap`}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={cashHeld <= 0}
+            onClick={depositConfirm.trigger}
+            className={`mt-4 min-h-[44px] w-full rounded-xl border text-[12px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              depositConfirm.armed
+                ? 'border-fp-amber bg-fp-amber text-slate-950'
+                : 'border-fp-hairline bg-fp-surface text-fp-text hover:border-fp-emerald/45 hover:bg-fp-emerald-tint hover:text-fp-on-emerald'
+            }`}
+          >
+            {cashHeld <= 0
+              ? 'Drawer Clear (₹0 Held)'
+              : depositConfirm.armed
+                ? `Tap Again to Deposit ${formatCurrency(cashHeld)}`
+                : `Deposit Cash (${formatCurrency(cashHeld)})`}
+          </button>
+        </div>
+      </section>
+
+      {/* Daily Incentive Milestones Card */}
       <section
         className="rounded-[16px] border border-fp-hairline bg-fp-card p-5"
         aria-label="Daily incentive milestones"

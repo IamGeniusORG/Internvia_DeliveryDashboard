@@ -48,6 +48,9 @@ export const loadDashboardState = (fallbackState) => {
       kitchenOpen: typeof parsed.kitchenOpen === 'boolean' ? parsed.kitchenOpen : true,
       activeStaffRole: parsed.activeStaffRole || 'delivery',
       activeRiderId: parsed.activeRiderId || 'rider-tanmay',
+      codDepositedAmount: Number.isFinite(Number(parsed.codDepositedAmount))
+        ? Math.max(0, Number(parsed.codDepositedAmount))
+        : 0,
       shiftStartedAt: parsed.shiftStartedAt ?? fallbackState.shiftStartedAt ?? null,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       orders: parsed.orders.map(normalizeOrderRecord),
@@ -68,6 +71,7 @@ export const saveDashboardState = (state) => {
       kitchenOpen: typeof state.kitchenOpen === 'boolean' ? state.kitchenOpen : true,
       activeStaffRole: state.activeStaffRole || 'delivery',
       activeRiderId: state.activeRiderId || 'rider-tanmay',
+      codDepositedAmount: Math.max(0, Number(state.codDepositedAmount) || 0),
       shiftStartedAt: state.shiftStartedAt ?? null,
       orders: state.orders,
       rejectedCount: state.rejectedCount,
