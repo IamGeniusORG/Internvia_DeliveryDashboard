@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
   Award,
   CheckCircle2,
   Clock,
+  Flame,
   Gauge,
   RotateCcw,
   Star,
@@ -13,6 +15,7 @@ import { formatDuration, formatRating } from '@/utils/formatters';
 import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { useDashboard } from '@/hooks/useDashboard';
 import { ProgressRing } from '@/components/metrics/ProgressRing';
+import { ZoneHeatmapModal } from '@/components/orders/ZoneHeatmapModal';
 
 const TONE_CLASS = {
   amber: 'text-fp-amber',
@@ -31,10 +34,21 @@ const formatShiftDuration = (shiftStartedAt, nowMs) => {
 };
 
 export const MetricsView = () => {
-  const { metrics, earningsSummary, shiftStartedAt, isOnline, resetDemoData } =
-    useDashboard();
+  const {
+    metrics,
+    earningsSummary,
+    shiftStartedAt,
+    isOnline,
+    slowestKitchens,
+    demandZones,
+    riderSettings,
+    moveRiderToZone,
+    resetDemoData,
+  } = useDashboard();
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [heatmapOpen, setHeatmapOpen] = useState(false);
   const resetConfirm = useConfirmTap(resetDemoData, 3000);
+  const topSpot = demandZones[0] ?? null;
 
   useEffect(() => {
     if (!shiftStartedAt) return undefined;
@@ -212,6 +226,91 @@ export const MetricsView = () => {
         })}
       </section>
 
+      {/* Slowest Kitchens Today & Best Demand Spot */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-[16px] border border-fp-hairline bg-fp-card p-5 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 text-[15px] font-bold text-fp-text">
+              <Clock className="h-4 w-4 text-fp-crimson" aria-hidden="true" />
+              <span>Slowest Kitchens Today</span>
+            </h2>
+            <span className="text-[11px] font-medium text-fp-muted">
+              From recorded pickup waits
+            </span>
+          </div>
+
+          {slowestKitchens.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-fp-hairline p-5 text-center text-[12px] text-fp-muted">
+              No pickup wait logs yet. Tap &ldquo;Arrived at Pickup&rdquo; on an active trip to start tracking.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2.5">
+              {slowestKitchens.slice(0, 5).map((kitchen, idx) => {
+                const maxBar = Math.max(15, slowestKitchens[0]?.avgWaitMins || 15);
+                const pct = Math.min(100, Math.round((kitchen.avgWaitMins / maxBar) * 100));
+                const barTone =
+                  kitchen.severity === 'high'
+                    ? 'bg-fp-crimson'
+                    : kitchen.severity === 'medium'
+                      ? 'bg-fp-amber'
+                      : 'bg-fp-emerald';
+                return (
+                  <li key={kitchen.restaurantId} className="rounded-xl border border-fp-hairline bg-fp-surface p-3">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="truncate font-bold text-fp-text">
+                        {idx + 1}. {kitchen.restaurantName}
+                      </span>
+                      <span className="shrink-0 tabular-nums font-bold text-fp-text">
+                        {kitchen.avgWaitMins}m avg
+                        <span className="ml-1.5 text-[10px] font-medium text-fp-muted">
+                          (max {kitchen.maxWaitMins}m · {kitchen.pickups} trip{kitchen.pickups === 1 ? '' : 's'})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-fp-high">
+                      <div className={`h-full rounded-full ${barTone}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-col justify-between rounded-[16px] border border-fp-emerald/35 bg-fp-emerald-tint/45 p-5 lg:col-span-5">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-fp-on-emerald">
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Where to Park Next</span>
+            </p>
+            {topSpot ? (
+              <>
+                <h3 className="mt-2 text-[22px] font-bold tracking-tight text-fp-text">
+                  {topSpot.fullName}
+                </h3>
+                <p className="mt-1 tabular-nums text-[12px] text-fp-muted">
+                  Heat Score <strong className="text-fp-on-emerald">{topSpot.heatScore}/100</strong> ·{' '}
+                  {topSpot.ordersPerRider}x demand/rider · ~{topSpot.expectedWaitMin}m to ping
+                </p>
+                <p className="mt-2 text-[12px] text-fp-text">
+                  {topSpot.travelKm === 0
+                    ? 'You are already parked in the top demand zone!'
+                    : `${topSpot.travelKm} km from your current zone.`}
+                </p>
+              </>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => setHeatmapOpen(true)}
+            className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-fp-emerald text-[13px] font-bold text-slate-950 hover:bg-emerald-400"
+          >
+            <Flame className="h-4 w-4" aria-hidden="true" />
+            <span>Open Zone Heatmap</span>
+          </button>
+        </div>
+      </section>
+
       {/* Live derived shift feedback summary chips */}
       <section className="space-y-3" aria-label="Recent customer feedback">
         <div className="flex items-center justify-between gap-2">
@@ -271,6 +370,17 @@ export const MetricsView = () => {
           )}
         </button>
       </section>
+
+      <AnimatePresence>
+        {heatmapOpen ? (
+          <ZoneHeatmapModal
+            zones={demandZones}
+            currentZoneId={riderSettings.currentZoneId}
+            onSelectParkZone={moveRiderToZone}
+            onClose={() => setHeatmapOpen(false)}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 };

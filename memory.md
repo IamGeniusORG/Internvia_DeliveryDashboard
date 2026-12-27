@@ -76,3 +76,10 @@
   - Upgraded `OrdersView.jsx` with the Decision Controls Bar, live True Profit / `₹/hr` / fuel burn / `Accept`·`Borderline`·`Skip` pills + `Homeward`/`Dead-End` badges, and live `Wait Risk` pills powered by un-packed tickets + Dexie stock risk.
   - Upgraded `OrderInspector.jsx` with the full True Profit breakdown grid, live ticking Unpaid Kitchen-Wait Stopwatch (`Arrived at Pickup`, emerald/amber/crimson alerts), COD Float Cap breach warning, and embedded `CodChangeCalculator`.
   - Upgraded `EarningsView.jsx` with Gross vs. Est. Fuel & Wear vs. Net Take-Home profit breakdown and the COD Cash Drawer card with a 2-tap guarded `Deposit Cash` action.
+- **[x] Phase 3 — Offline-First Outbox, Demand Heatmap & Slowest Kitchens:**
+  - Created `src/domain/outbox.js` (`enqueueOutboxOp`, `simulateOutboxConflict`, `replayOutboxQueue`, `clearResolvedOutboxOps`) for FIFO IndexedDB replay with non-blocking conflict isolation.
+  - Created `src/components/orders/OutboxDrawer.jsx` and `src/components/orders/ZoneHeatmapModal.jsx`.
+  - Extended `src/domain/waitRisk.js` with `aggregateSlowestKitchens(waitLogs)` (avg/max/pickups/severity, sorted descending).
+  - Wired `outboxOps`, `queuedOutboxCount`, `demandZones`, `slowestKitchens`, offline action queueing, and replay/conflict actions into `DashboardContext.jsx`, `TopHeader.jsx`, `OrdersView.jsx`, and `MetricsView.jsx`.
+  - Added `src/test/outbox.test.js` (4 tests using `fake-indexeddb`) and extended `src/test/waitRisk.test.js` (+2 tests for `aggregateSlowestKitchens`).
+  - Verified: `npm test` → **15/15 files, 57/57 tests passed**; `npm run lint` → **0 errors, 0 warnings**; `npm run build` → succeeded (`index-7J8TUZcC.js` 971.76 kB, `index-Br4Joxn_.css` 120.66 kB).

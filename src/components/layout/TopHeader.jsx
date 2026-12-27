@@ -1,9 +1,12 @@
-import { Check, Radio, RotateCcw, Share2 } from 'lucide-react';
+import { useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { Check, Radio, RotateCcw, Share2, Wifi, WifiOff } from 'lucide-react';
 import { APP_MODES } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
 import { useConfirmTap } from '@/hooks/useConfirmTap';
 import { LocationTrigger } from '@/components/ui/LocationTrigger';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { OutboxDrawer } from '@/components/orders/OutboxDrawer';
 import { useDashboard } from '@/hooks/useDashboard';
 
 const ROLE_SWITCHER = [
@@ -23,8 +26,16 @@ export const TopHeader = () => {
     autoDispatch,
     setAutoDispatch,
     openShareCard,
+    riderSettings,
+    outboxOps,
+    queuedOutboxCount,
+    toggleSimulateOffline,
+    syncOutboxNow,
+    triggerSimulatedConflict,
+    clearResolvedOutbox,
   } = useDashboard();
 
+  const [outboxOpen, setOutboxOpen] = useState(false);
   const resetConfirm = useConfirmTap(resetDemoData, 3000);
 
   const bonusLabel = earningsSummary.nextTier
@@ -117,6 +128,32 @@ export const TopHeader = () => {
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setOutboxOpen(true)}
+            title="Offline-First Outbox & Network Simulator"
+            aria-label="Open offline outbox"
+            className={`relative inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition-colors ${
+              riderSettings.simulateOffline
+                ? 'border-fp-amber/55 bg-fp-amber-tint text-fp-on-amber'
+                : 'border-fp-hairline bg-fp-card text-fp-muted hover:border-fp-emerald/45 hover:text-fp-emerald'
+            }`}
+          >
+            {riderSettings.simulateOffline ? (
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {riderSettings.simulateOffline ? 'Offline' : 'Net'}
+            </span>
+            {queuedOutboxCount > 0 ? (
+              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-fp-amber px-1 tabular-nums text-[9px] font-extrabold text-slate-950">
+                {queuedOutboxCount}
+              </span>
+            ) : null}
+          </button>
 
           <button
             type="button"
@@ -225,6 +262,20 @@ export const TopHeader = () => {
           </span>
         </button>
       </div>
+
+      <AnimatePresence>
+        {outboxOpen ? (
+          <OutboxDrawer
+            simulateOffline={Boolean(riderSettings.simulateOffline)}
+            outboxOps={outboxOps}
+            onToggleOffline={toggleSimulateOffline}
+            onSyncNow={syncOutboxNow}
+            onSimulateConflict={triggerSimulatedConflict}
+            onClearResolved={clearResolvedOutbox}
+            onClose={() => setOutboxOpen(false)}
+          />
+        ) : null}
+      </AnimatePresence>
     </header>
   );
 };

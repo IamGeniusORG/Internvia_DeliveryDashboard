@@ -12,6 +12,15 @@ import { db, seedFleetDbIfEmpty } from '@/db/fleetDb';
 import { DEFAULT_RIDER_SETTINGS } from '@/domain/profit';
 import { checkCodLimit } from '@/domain/cod';
 import { resetDemoDatabase } from '@/domain/inventoryTransactions';
+import {
+  clearResolvedOutboxOps,
+  enqueueOutboxOp,
+  replayOutboxQueue,
+  simulateOutboxConflict,
+} from '@/domain/outbox';
+import { scoreDemandZones } from '@/domain/heatmap';
+import { aggregateSlowestKitchens } from '@/domain/waitRisk';
+import { getBaselineDemandMap, getBaselineRidersMap, getZoneById } from '@/domain/zones';
 import { DashboardContext } from '@/context/context';
 import { createSeedState } from '@/data/mockData';
 import { RESTAURANTS } from '@/data/restaurants';
@@ -301,6 +310,7 @@ export const DashboardProvider = ({ children }) => {
   const ingredientsList = useLiveQuery(() => db.ingredients.toArray(), [], []);
   const recipesList = useLiveQuery(() => db.recipes.toArray(), [], []);
   const waitLogsList = useLiveQuery(() => db.wait_logs.toArray(), [], []);
+  const outboxOps = useLiveQuery(() => db.outbox.toArray(), [], []);
 
   const riderSettings = useMemo(() => {
     if (!settingsRows || settingsRows.length === 0) return DEFAULT_RIDER_SETTINGS;
@@ -582,6 +592,19 @@ export const DashboardProvider = ({ children }) => {
 
       const rider = riderId ? getRiderById(riderId) : null;
       const stageLabel = STAGE_LABELS[targetStage] ?? targetStage;
+      if (riderSettings.simulateOffline) {
+        enqueueOutboxOp({
+          orderId,
+          action: stageLabel,
+          payload: { type: 'workflow_move', targetStage, riderId },
+        }).catch(() => {});
+        pushToast(
+          'Saved offline — queued for sync',
+          `${order.id} → ${stageLabel} added to Dexie outbox.`,
+          'warning'
+        );
+        return { ok: true, queuedOffline: true };
+      }
       if (targetStage === ORDER_STAGES.PICKED_UP && order?.arrivedAtRestaurantAt) {
         const arrivedMs = new Date(order.arrivedAtRestaurantAt).getTime();
         const pickedUpIso = new Date().toISOString();
@@ -629,7 +652,7 @@ export const DashboardProvider = ({ children }) => {
       }
       return { ok: true };
     },
-    [orders, activeStaffRole, activeRiderId, pushToast]
+    [orders, activeStaffRole, activeRiderId, riderSettings.simulateOffline, pushToast]
   );
 
   const updateOrderContact = useCallback(
@@ -1054,13 +1077,86 @@ export const DashboardProvider = ({ children }) => {
         type: ACTION_TYPES.MARK_ARRIVED_AT_PICKUP,
         payload: { orderId, nowIso: new Date().toISOString() },
       });
+      if (riderSettings.simulateOffline) {
+        enqueueOutboxOp({
+          orderId,
+          action: 'Arrived at Pickup',
+          payload: { type: 'arrived' },
+        }).catch(() => {});
+        pushToast(
+          'Saved offline — queued for sync',
+          `Pickup arrival for ${order.id} queued in outbox.`,
+          'warning'
+        );
+        return;
+      }
       pushToast(
         'Wait meter started',
         `Tracking pickup wait at ${order.restaurantName}.`,
         'info'
       );
     },
-    [orders, pushToast]
+    [orders, riderSettings.simulateOffline, pushToast]
+  );
+
+  const syncOutboxNow = useCallback(async () => {
+    const res = await replayOutboxQueue(async () => ({ ok: true }));
+    if (res.syncedCount === 0 && res.conflictCount === 0) {
+      pushToast('Outbox up to date', 'No queued offline operations to replay.', 'info');
+      return res;
+    }
+    const tone = res.conflictCount > 0 ? 'warning' : 'success';
+    pushToast(
+      res.conflictCount > 0 ? 'Sync completed with conflicts' : 'Outbox synced!',
+      `${res.syncedCount} synced · ${res.conflictCount} conflict${res.conflictCount === 1 ? '' : 's'} isolated.`,
+      tone
+    );
+    return res;
+  }, [pushToast]);
+
+  const toggleSimulateOffline = useCallback(async () => {
+    const nextOffline = !riderSettings.simulateOffline;
+    await updateRiderSettings({ simulateOffline: nextOffline });
+    if (nextOffline) {
+      pushToast(
+        'Offline mode simulated',
+        'Actions will queue in IndexedDB outbox until you reconnect.',
+        'warning'
+      );
+    } else {
+      pushToast('Back online', 'Replaying queued outbox actions FIFO…', 'info');
+      await syncOutboxNow();
+    }
+  }, [riderSettings.simulateOffline, updateRiderSettings, syncOutboxNow, pushToast]);
+
+  const triggerSimulatedConflict = useCallback(
+    async (opId) => {
+      await simulateOutboxConflict(opId);
+      pushToast(
+        'Conflict armed',
+        'Go Online or tap Sync Now to verify clean conflict isolation.',
+        'warning'
+      );
+    },
+    [pushToast]
+  );
+
+  const clearResolvedOutbox = useCallback(async () => {
+    await clearResolvedOutboxOps();
+    pushToast('Outbox cleared', 'Resolved sync records removed.', 'info');
+  }, [pushToast]);
+
+  const moveRiderToZone = useCallback(
+    async (zoneId) => {
+      await updateRiderSettings({ currentZoneId: zoneId });
+      const zone = getZoneById(zoneId);
+      pushToast(
+        `Relocated to ${zone.label}`,
+        `Pickup distances & True Profit re-scored from ${zone.fullName}.`,
+        'success'
+      );
+    },
+    [updateRiderSettings, pushToast]
   );
 
   const resetDemoData = useCallback(() => {
@@ -1204,12 +1300,47 @@ export const DashboardProvider = ({ children }) => {
       type: ACTION_TYPES.DEPOSIT_COD_CASH,
       payload: { amount: cashHeld },
     });
+    if (riderSettings.simulateOffline) {
+      enqueueOutboxOp({
+        orderId: null,
+        action: `Deposit Cash (${formatCurrency(cashHeld)})`,
+        payload: { type: 'deposit_cod', amount: cashHeld },
+      }).catch(() => {});
+      pushToast(
+        'Saved offline — queued for sync',
+        `${formatCurrency(cashHeld)} deposit queued in outbox.`,
+        'warning'
+      );
+      return;
+    }
     pushToast(
       'Cash deposited',
       `${formatCurrency(cashHeld)} cleared from COD drawer float.`,
       'success'
     );
-  }, [cashHeld, pushToast]);
+  }, [cashHeld, riderSettings.simulateOffline, pushToast]);
+
+  const queuedOutboxCount = useMemo(
+    () => (outboxOps ?? []).filter((op) => op.status === 'queued').length,
+    [outboxOps]
+  );
+
+  const demandZones = useMemo(() => {
+    const pending = orders.filter(
+      (o) => o.stage !== ORDER_STAGES.DELIVERED && o.stage !== ORDER_STAGES.CANCELLED
+    );
+    return scoreDemandZones(
+      pending,
+      getBaselineDemandMap(),
+      getBaselineRidersMap(),
+      riderSettings.currentZoneId
+    );
+  }, [orders, riderSettings.currentZoneId]);
+
+  const slowestKitchens = useMemo(
+    () => aggregateSlowestKitchens(waitLogsList ?? []),
+    [waitLogsList]
+  );
   const metrics = useMemo(
     () => calculatePartnerMetrics(orders, rejectedCount, dailyTargetOrders),
     [orders, rejectedCount, dailyTargetOrders]
@@ -1252,6 +1383,15 @@ export const DashboardProvider = ({ children }) => {
       ingredientsMap,
       recipesList,
       waitLogsList,
+      outboxOps,
+      queuedOutboxCount,
+      demandZones,
+      slowestKitchens,
+      toggleSimulateOffline,
+      syncOutboxNow,
+      triggerSimulatedConflict,
+      clearResolvedOutbox,
+      moveRiderToZone,
       markArrivedAtPickup,
       depositCodCash,
       notifications,
@@ -1332,6 +1472,15 @@ export const DashboardProvider = ({ children }) => {
       ingredientsMap,
       recipesList,
       waitLogsList,
+      outboxOps,
+      queuedOutboxCount,
+      demandZones,
+      slowestKitchens,
+      toggleSimulateOffline,
+      syncOutboxNow,
+      triggerSimulatedConflict,
+      clearResolvedOutbox,
+      moveRiderToZone,
       markArrivedAtPickup,
       depositCodCash,
       notifications,

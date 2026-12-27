@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   Clock,
+  Flame,
   Fuel,
   Home,
   PackageOpen,
@@ -38,6 +39,7 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { OrderInspector } from '@/components/orders/OrderInspector';
 import { RiderSettingsModal } from '@/components/orders/RiderSettingsModal';
+import { ZoneHeatmapModal } from '@/components/orders/ZoneHeatmapModal';
 
 const STAGE_PROGRESS = {
   [ORDER_STAGES.PLACED]: 1,
@@ -265,6 +267,8 @@ export const OrdersView = () => {
     codFloatStatus,
     riderSettings,
     updateRiderSettings,
+    demandZones,
+    moveRiderToZone,
     ingredientsMap,
     recipesList,
     activeStaffRole,
@@ -281,6 +285,7 @@ export const OrdersView = () => {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [heatmapOpen, setHeatmapOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const roleProfile = getRoleProfile(activeStaffRole);
@@ -497,6 +502,15 @@ export const OrdersView = () => {
                 ? `Heading Home: ${returnZone.label}`
                 : 'Heading Home: Off'}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHeatmapOpen(true)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-fp-hairline bg-fp-surface px-3 text-[12px] font-semibold text-fp-text transition-colors hover:border-fp-emerald/50 hover:text-fp-emerald"
+          >
+            <Flame className="h-3.5 w-3.5 text-fp-emerald" aria-hidden="true" />
+            <span>Where to Park</span>
           </button>
 
           <span className="hidden items-center gap-1 rounded-full bg-fp-surface px-2.5 py-1 tabular-nums text-[11px] font-medium text-fp-muted md:inline-flex">
@@ -839,6 +853,18 @@ export const OrdersView = () => {
             settings={riderSettings}
             onSave={updateRiderSettings}
             onClose={() => setSettingsOpen(false)}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      {/* Where to Park Next Demand-to-Rider Heatmap */}
+      <AnimatePresence>
+        {heatmapOpen ? (
+          <ZoneHeatmapModal
+            zones={demandZones}
+            currentZoneId={riderSettings.currentZoneId}
+            onSelectParkZone={moveRiderToZone}
+            onClose={() => setHeatmapOpen(false)}
           />
         ) : null}
       </AnimatePresence>
