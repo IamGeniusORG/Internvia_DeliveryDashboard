@@ -20,3 +20,10 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Android TWA build outputs & local keystores (never commit keys!)
+android.keystore
+*.jks
+*.apk
+*.aab
+twa-build/

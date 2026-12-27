@@ -1,0 +1,150 @@
+name: Build Android APK & Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.1)'
+        required: false
+        default: 'v1.0.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.tag }}" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v1.0.1"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_name=FleetPulse-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Configure Bubblewrap non-interactively
+        run: |
+          mkdir -p "$HOME/.bubblewrap"
+          cat > "$HOME/.bubblewrap/config.json" <<EOF
+          {
+            "jdkPath": "${JAVA_HOME}",
+            "androidSdkPath": "${ANDROID_SDK_ROOT}"
+          }
+          EOF
+
+      - name: Prepare Android signing keystore
+        id: sign
+        env:
+          SECRET_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_PASS: ${{ secrets.BUBBLEWRAP_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -n "$SECRET_KEYSTORE" && -n "$SECRET_PASS" ]]; then
+            echo "Using repository signing keystore from GitHub Secrets."
+            echo "$SECRET_KEYSTORE" | base64 --decode > ./android.keystore
+            PASS="$SECRET_PASS"
+          else
+            echo "Generating ephemeral PKCS12 signing keystore for release APK."
+            PASS="$(openssl rand -hex 12)"
+            keytool -genkeypair -v \
+              -keystore ./android.keystore \
+              -storetype PKCS12 \
+              -alias fleetpulse \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$PASS" \
+              -keypass "$PASS" \
+              -dname "CN=FleetPulse, OU=Engineering, O=IamGeniusORG, L=Kolkata, S=WB, C=IN"
+          fi
+          echo "::add-mask::$PASS"
+          echo "BUBBLEWRAP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - name: Generate Android TWA project from twa-manifest.json
+        run: |
+          mkdir -p ./twa-build
+          cp ./twa-manifest.json ./twa-build/twa-manifest.json
+          cp ./android.keystore ./twa-build/android.keystore
+          cd ./twa-build
+          { set +o pipefail; yes | bubblewrap update --skipVersionUpgrade; set -o pipefail; }
+          ls -la
+
+      - name: Build signed Android APK
+        run: |
+          cd ./twa-build
+          bubblewrap build --skipPwaValidation
+          ls -lh
+          APK_SRC="$(find . -maxdepth 5 -name '*release-signed.apk' -o -name 'app-release-signed.apk' | head -n 1)"
+          if [[ -z "$APK_SRC" ]]; then
+            echo "No signed APK found!"
+            exit 1
+          fi
+          cp "$APK_SRC" "../${{ steps.meta.outputs.apk_name }}"
+          cd ..
+          sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256"
+          ls -lh "${{ steps.meta.outputs.apk_name }}"*
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: |
+            ${{ steps.meta.outputs.apk_name }}
+            ${{ steps.meta.outputs.apk_name }}.sha256
+
+      - name: Publish GitHub Release with APK attached
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "FleetPulse ${{ steps.meta.outputs.tag }} — Android APK & Mobile Web App"
+          body: |
+            ## FleetPulse ✦ ${{ steps.meta.outputs.tag }} (Internvia Step 1 Capstone)
+
+            - **Live Web App (Vercel):** https://crave-fleetpulse.vercel.app/
+            - **Android APK:** Download **`${{ steps.meta.outputs.apk_name }}`** below *(Trusted Web Activity wrapping the live PWA with GPS location delegation)*.
+            - **iOS / Desktop Install:** Open the live app in Safari/Chrome and tap **Add to Home / Get Web App** in the footer.
+
+            ### Highlights
+            - **True Net Profit Engine & Return-Zone Bias:** Live fuel/wear deductions, effective `₹/hr`, and `Accept / Borderline / Skip` verdicts.
+            - **COD Float Guard & Change Calculator:** Deposit-cap alerts, quick bill tender chips (`Exact`, `₹200`–`₹2,000`), and 2-tap guarded cash deposit.
+            - **Offline-First FIFO Outbox & Conflict Isolation:** Weak-signal IndexedDB queue with clean replay.
+            - **Unpaid Kitchen-Wait Meter & Demand Heatmap:** Ticking pickup stopwatch feeding `Slowest Kitchens Today` + zero-API-key SVG zone heatmap.
+            - **Dexie.js Recipe Inventory & Auto-86:** Atomic `reserve → commit → release` transactions, append-only `stock_ledger`, and live Auto-86 propagation to `crave`.
+            - **Mobile-First Polish:** ~1.28s `LaunchSplash` animation, `dvh` + `viewport-fit=cover` safe areas, `16px` mobile inputs, and Leaflet/OSRM routing with offline SVG fallback.
+          files: |
+            ${{ steps.meta.outputs.apk_name }}
+            ${{ steps.meta.outputs.apk_name }}.sha256
+          draft: false
+          prerelease: false
+          make_latest: true
