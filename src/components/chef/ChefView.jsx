@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Clock,
   Flame,
+  Package,
   Plus,
   Share2,
   Star,
@@ -33,11 +34,14 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { BackdropOverlay, PopModal } from '@/components/ui/MotionPrimitives';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { InventoryPanel } from '@/components/chef/InventoryPanel';
+import { getAvailableQty } from '@/domain/inventory';
 
 const CHEF_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: TrendingUp },
   { id: 'orders', label: 'Kitchen Queue', icon: Flame },
   { id: 'menu', label: 'My Food Menu', icon: UtensilsCrossed },
+  { id: 'inventory', label: 'Inventory', icon: Package },
   { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'payouts', label: 'Payouts', icon: Wallet },
 ];
@@ -77,9 +81,25 @@ export const ChefView = () => {
     setActiveStaffRole,
     addChefMenuItem,
     toggleChefDishAvailability,
+    ingredientsList,
+    ingredientsMap,
+    recipesList,
+    stockLedger,
+    restockItem,
+    logItemSpoilage,
+    drainItemToZero,
+    resetDemoData,
     setAppMode,
     openShareCard,
   } = useDashboard();
+
+  const lowStockAlertCount = useMemo(
+    () =>
+      (ingredientsList ?? []).filter(
+        (ing) => getAvailableQty(ing) <= Number(ing.reorderThreshold || 0)
+      ).length,
+    [ingredientsList]
+  );
 
   const [chefTab, setChefTab] = useState('dashboard');
   const [selectedRestId, setSelectedRestId] = useState(restaurants[0].id);
@@ -396,6 +416,17 @@ export const ChefView = () => {
                       }`}
                     >
                       {allPending.length}
+                    </span>
+                  ) : null}
+                  {id === 'inventory' && lowStockAlertCount > 0 ? (
+                    <span
+                      className={`relative z-10 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 tabular-nums text-[10px] font-extrabold ${
+                        active
+                          ? 'bg-slate-950 text-rose-300'
+                          : 'bg-rose-500 text-white'
+                      }`}
+                    >
+                      {lowStockAlertCount}
                     </span>
                   ) : null}
                 </button>
@@ -771,35 +802,71 @@ export const ChefView = () => {
                           className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
                         />
                         <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-bold text-fp-text">
-                            {dish.name}
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="truncate text-sm font-bold text-fp-text">
+                              {dish.name}
+                            </h3>
+                            {dish.isAuto86 ? (
+                              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-600 dark:text-rose-300">
+                                Auto-86
+                              </span>
+                            ) : Number.isFinite(dish.maxServings) && dish.maxServings <= 5 ? (
+                              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 tabular-nums text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                                {dish.maxServings} left
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="mt-0.5 tabular-nums text-sm font-bold text-amber-600 dark:text-amber-400">
                             {formatCurrency(dish.price)}
                           </p>
                           <p className="mt-1 line-clamp-2 text-xs text-fp-muted">
-                            {dish.desc}
+                            {dish.isAuto86 ? dish.auto86Reason : dish.desc}
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleChefDishAvailability(dish.id)}
-                        className={`mt-4 min-h-[38px] w-full rounded-xl border text-xs font-bold transition-colors ${
-                          dish.isUnavailable
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
-                            : 'border-fp-hairline bg-fp-surface text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:border-rose-500/30 dark:hover:bg-rose-500/15 dark:hover:text-rose-300'
-                        }`}
-                      >
-                        {dish.isUnavailable ? 'Mark In Stock' : 'Pause Item'}
-                      </button>
+                      {dish.isAuto86 ? (
+                        <button
+                          type="button"
+                          onClick={() => setChefTab('inventory')}
+                          className="mt-4 min-h-[38px] w-full rounded-xl border border-rose-300 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+                        >
+                          {dish.auto86Reason} · Restock →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleChefDishAvailability(dish.id)}
+                          className={`mt-4 min-h-[38px] w-full rounded-xl border text-xs font-bold transition-colors ${
+                            dish.manuallyPaused
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
+                              : 'border-fp-hairline bg-fp-surface text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:border-rose-500/30 dark:hover:bg-rose-500/15 dark:hover:text-rose-300'
+                          }`}
+                        >
+                          {dish.manuallyPaused ? 'Mark In Stock' : 'Pause Item'}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
               </div>
             ) : null}
 
-            {/* TAB 4: REVIEWS */}
+            {/* TAB 4: RECIPE INVENTORY & AUTO-86 LEDGER */}
+            {chefTab === 'inventory' ? (
+              <InventoryPanel
+                ingredientsList={ingredientsList}
+                ingredientsMap={ingredientsMap}
+                recipesList={recipesList}
+                stockLedger={stockLedger}
+                restaurants={restaurants}
+                onRestock={restockItem}
+                onLogSpoilage={logItemSpoilage}
+                onDrainToZero={drainItemToZero}
+                onResetDemo={resetDemoData}
+              />
+            ) : null}
+
+            {/* TAB 5: REVIEWS */}
             {chefTab === 'reviews' ? (
               <div className="space-y-3">
                 {kitchenReviews.length === 0 ? (

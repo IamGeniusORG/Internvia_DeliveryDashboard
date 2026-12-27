@@ -46,6 +46,8 @@ export const CartDrawer = ({
     `Block B, ${selectedZone.name}`
   );
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const attemptKeyRef = useRef(null);
 
   const totals = calculateCartTotals(cart.items, appliedCode, tip);
@@ -75,23 +77,31 @@ export const CartDrawer = ({
     setCouponError('');
   };
 
-  const handleSubmitOrder = (event) => {
+  const handleSubmitOrder = async (event) => {
     event.preventDefault();
-    if (!kitchenOpen || placedOrder) return;
+    if (!kitchenOpen || placedOrder || isSubmitting) return;
+    setCheckoutError('');
+    setIsSubmitting(true);
     if (!attemptKeyRef.current) {
       attemptKeyRef.current = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     }
-    const order = onPlaceOrder({
-      customerName: customerName.trim() || user?.name || 'Guest Diner',
-      dropoffAddress: dropoffAddress.trim() || selectedZone.name,
-      couponCode: appliedCode,
-      tip,
-      paymentMethod,
-      idempotencyKey: attemptKeyRef.current,
-    });
-    if (order) {
-      attemptKeyRef.current = null;
-      setPlacedOrder(order);
+    try {
+      const order = await onPlaceOrder({
+        customerName: customerName.trim() || user?.name || 'Guest Diner',
+        dropoffAddress: dropoffAddress.trim() || selectedZone.name,
+        couponCode: appliedCode,
+        tip,
+        paymentMethod,
+        idempotencyKey: attemptKeyRef.current,
+      });
+      if (order) {
+        attemptKeyRef.current = null;
+        setPlacedOrder(order);
+      }
+    } catch (err) {
+      setCheckoutError(err?.message || 'Unable to reserve stock for this order.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -207,6 +217,18 @@ export const CartDrawer = ({
                   <span>
                     Kitchen is closed for tonight. Reopen the switch inside{' '}
                     <strong>Chef Studio</strong> to place live orders.
+                  </span>
+                </div>
+              ) : null}
+
+              {checkoutError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 p-3.5 text-xs font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                  <span>
+                    {checkoutError} Please reduce quantity or remove the item to continue.
                   </span>
                 </div>
               ) : null}
@@ -452,10 +474,11 @@ export const CartDrawer = ({
             <div className="border-t border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#13161F]">
               <button
                 type="submit"
-                className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover"
+                disabled={!kitchenOpen || isSubmitting}
+                className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/25 transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <span className="tabular-nums">{formatCurrency(totals.grandTotal)}</span>
-                <span>Pay &amp; Place Live Order →</span>
+                <span>{isSubmitting ? 'Reserving Stock…' : 'Pay & Place Live Order →'}</span>
               </button>
             </div>
           </form>

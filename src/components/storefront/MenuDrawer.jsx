@@ -167,9 +167,18 @@ export const MenuDrawer = ({
                           }`}
                         />
                       </span>
-                      {item.bestSeller ? (
+                      {item.bestSeller && !item.isAuto86 ? (
                         <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                           Bestseller
+                        </span>
+                      ) : null}
+                      {item.isAuto86 ? (
+                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                          Auto-86: {item.auto86Reason ?? 'Out of stock'}
+                        </span>
+                      ) : Number.isFinite(item.maxServings) && item.maxServings <= 5 ? (
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 tabular-nums text-[10px] font-bold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                          Only {item.maxServings} left
                         </span>
                       ) : null}
                     </div>
@@ -197,7 +206,7 @@ export const MenuDrawer = ({
                     ) : null}
                     {!restaurant.isOpen || item.isUnavailable ? (
                       <span className="inline-flex min-h-[34px] min-w-[88px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-400 dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-500">
-                        {item.isUnavailable ? 'Paused' : 'Closed'}
+                        {item.isAuto86 ? 'Auto-86' : item.isUnavailable ? 'Paused' : 'Closed'}
                       </span>
                     ) : qty === 0 ? (
                       <button
@@ -222,9 +231,10 @@ export const MenuDrawer = ({
                         </span>
                         <button
                           type="button"
+                          disabled={Number.isFinite(item.maxServings) && qty >= item.maxServings}
                           onClick={() => onUpdateQty(item.id, 1)}
                           aria-label={`Add one more ${item.name}`}
-                          className="flex h-[36px] w-8 items-center justify-center hover:bg-brand-hover"
+                          className="flex h-[36px] w-8 items-center justify-center hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>

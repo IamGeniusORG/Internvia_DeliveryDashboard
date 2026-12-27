@@ -11,7 +11,17 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, seedFleetDbIfEmpty } from '@/db/fleetDb';
 import { DEFAULT_RIDER_SETTINGS } from '@/domain/profit';
 import { checkCodLimit } from '@/domain/cod';
-import { resetDemoDatabase } from '@/domain/inventoryTransactions';
+import {
+  commitOrderStock,
+  drainIngredientToZero,
+  InsufficientStockError,
+  logSpoilage,
+  releaseOrderStock,
+  reserveOrderStock,
+  resetDemoDatabase,
+  restockIngredient,
+} from '@/domain/inventoryTransactions';
+import { computeMaxServings } from '@/domain/inventory';
 import {
   clearResolvedOutboxOps,
   enqueueOutboxOp,
@@ -309,6 +319,11 @@ export const DashboardProvider = ({ children }) => {
   const settingsRows = useLiveQuery(() => db.settings.toArray(), [], null);
   const ingredientsList = useLiveQuery(() => db.ingredients.toArray(), [], []);
   const recipesList = useLiveQuery(() => db.recipes.toArray(), [], []);
+  const stockLedger = useLiveQuery(
+    () => db.stock_ledger.orderBy('id').reverse().limit(150).toArray(),
+    [],
+    []
+  );
   const waitLogsList = useLiveQuery(() => db.wait_logs.toArray(), [], []);
   const outboxOps = useLiveQuery(() => db.outbox.toArray(), [], []);
 
@@ -605,6 +620,9 @@ export const DashboardProvider = ({ children }) => {
         );
         return { ok: true, queuedOffline: true };
       }
+      if (targetStage === ORDER_STAGES.PACKED) {
+        commitOrderStock(orderId, 'Leo Park').catch(() => {});
+      }
       if (targetStage === ORDER_STAGES.PICKED_UP && order?.arrivedAtRestaurantAt) {
         const arrivedMs = new Date(order.arrivedAtRestaurantAt).getTime();
         const pickedUpIso = new Date().toISOString();
@@ -638,9 +656,10 @@ export const DashboardProvider = ({ children }) => {
           'success'
         );
       } else if (targetStage === ORDER_STAGES.CANCELLED) {
+        releaseOrderStock(orderId, 'Order cancelled — stock released', activeStaffRole).catch(() => {});
         pushToast(
           'Order cancelled',
-          `${order.id} removed from active queues and logged on timeline.`,
+          `${order.id} removed from active queues and stock released.`,
           'warning'
         );
       } else {
@@ -823,6 +842,7 @@ export const DashboardProvider = ({ children }) => {
           'info'
         );
       } else if (nextStatus === ORDER_STATUS.PICKED_UP) {
+        commitOrderStock(orderId, 'Tanmay Dey').catch(() => {});
         pushToast(
           'Pickup confirmed',
           `En route to ${order.customerName} (${order.dropoffAddress}).`,
@@ -884,6 +904,7 @@ export const DashboardProvider = ({ children }) => {
         onError: (reason) => pushToast('Cannot skip order', reason, 'warning'),
       });
       if (!result.ok || !order) return;
+      releaseOrderStock(orderId, 'Skipped by rider — stock released', 'Tanmay Dey').catch(() => {});
       pushToast(
         'Order skipped',
         `${order.id} removed. Acceptance rate updated.`,
@@ -941,7 +962,7 @@ export const DashboardProvider = ({ children }) => {
   const clearCart = useCallback(() => setCart(EMPTY_CART), []);
 
   const placeCustomerOrder = useCallback(
-    ({
+    async ({
       customerName,
       dropoffAddress,
       contactPhone,
@@ -963,6 +984,26 @@ export const DashboardProvider = ({ children }) => {
       const totals = calculateCartTotals(cart.items, couponCode, tip);
       const restaurant = RESTAURANTS.find((item) => item.id === cart.restaurantId);
       const orderId = `ORD-${Math.floor(8500 + Math.random() * 1400)}`;
+      const lineItems = cart.items.map((item, idx) => ({
+        id: `${orderId}-li-${idx}`,
+        dishId: item.id,
+        name: item.name,
+        quantity: item.quantity,
+      }));
+
+      // Atomic Dexie stock reservation before dispatching live order
+      if (ingredientsList.length > 0 && recipesList.length > 0) {
+        try {
+          await reserveOrderStock(orderId, lineItems, 'Customer Checkout');
+        } catch (err) {
+          if (err instanceof InsufficientStockError) {
+            pushToast('Insufficient stock', err.message, 'warning');
+            throw err;
+          }
+          // Non-fatal fallback only for unexpected IndexedDB browser restrictions
+        }
+      }
+
       const safeMethod = Object.values(PAYMENT_METHODS).includes(
         String(paymentMethod || '').toLowerCase()
       )
@@ -986,11 +1027,7 @@ export const DashboardProvider = ({ children }) => {
         ),
         actualMins: null,
         itemsCount: totals.itemCount,
-        lineItems: cart.items.map((item, idx) => ({
-          id: `${orderId}-li-${idx}`,
-          name: item.name,
-          quantity: item.quantity,
-        })),
+        lineItems,
         baseFare: totals.partnerBaseFare,
         tip: totals.tip,
         rating: null,
@@ -1015,12 +1052,12 @@ export const DashboardProvider = ({ children }) => {
       busRef.current?.post({ type: 'NEW_ORDER_ALERT', order: newOrder });
       pushToast(
         'Live order placed!',
-        `${orderId} sent straight to the Partner Dashboard.`,
+        `${orderId} sent straight to the Partner Dashboard (stock reserved).`,
         'success'
       );
       return newOrder;
     },
-    [cart, user, selectedZone, kitchenOpen, pushToast]
+    [cart, user, selectedZone, kitchenOpen, ingredientsList.length, recipesList.length, pushToast]
   );
 
   const rateOrder = useCallback(
@@ -1260,22 +1297,79 @@ export const DashboardProvider = ({ children }) => {
     [pushToast]
   );
 
+  const restockItem = useCallback(
+    async (ingredientId, qty) => {
+      const updated = await restockIngredient(ingredientId, qty, 'Manager Desk', 'Quick restock from Chef Studio');
+      if (updated) {
+        pushToast(
+          'Ingredient restocked',
+          `${updated.name} (+${qty}${updated.unit}) updated in ledger. Auto-86 re-checked.`,
+          'success'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const logItemSpoilage = useCallback(
+    async (ingredientId, qty) => {
+      const updated = await logSpoilage(ingredientId, qty, 'Leo Park', 'Quick spoilage log from Chef Studio');
+      if (updated) {
+        pushToast(
+          'Spoilage logged',
+          `${updated.name} (-${qty}${updated.unit}) recorded in immutable ledger.`,
+          'warning'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const drainItemToZero = useCallback(
+    async (ingredientId) => {
+      const updated = await drainIngredientToZero(ingredientId, 'Manager Desk');
+      if (updated) {
+        pushToast(
+          'Auto-86 triggered live!',
+          `${updated.name} drained to 0 available — affected dishes paused on crave.`,
+          'warning'
+        );
+      }
+    },
+    [pushToast]
+  );
+
   const restaurants = useMemo(
     () =>
       RESTAURANTS.map((rest) => {
         const customForRest = chefMenuState.customItems.filter(
           (item) => item.restaurantId === rest.id
         );
-        const mergedMenu = [...customForRest, ...rest.menu].map((item) => ({
-          ...item,
-          isUnavailable: chefMenuState.unavailableIds.includes(item.id),
-        }));
+        const mergedMenu = [...customForRest, ...rest.menu].map((item) => {
+          const manuallyPaused = chefMenuState.unavailableIds.includes(item.id);
+          const stock =
+            ingredientsList.length > 0 && recipesList.length > 0
+              ? computeMaxServings(item.id, ingredientsMap, recipesList)
+              : { maxServings: Infinity, isAuto86: false, limitingIngredient: null, missingIngredients: [] };
+          const auto86Reason = stock.isAuto86
+            ? `Out of ${stock.missingIngredients[0] ?? stock.limitingIngredient?.name ?? 'ingredient'}`
+            : null;
+          return {
+            ...item,
+            maxServings: stock.maxServings,
+            limitingIngredient: stock.limitingIngredient,
+            isAuto86: stock.isAuto86,
+            auto86Reason,
+            manuallyPaused,
+            isUnavailable: manuallyPaused || stock.isAuto86,
+          };
+        });
         return {
           ...rest,
           menu: mergedMenu,
         };
       }),
-    [chefMenuState]
+    [chefMenuState, ingredientsList.length, ingredientsMap, recipesList]
   );
 
   const orderCounts = useMemo(() => getOrderCounts(orders), [orders]);
@@ -1382,6 +1476,10 @@ export const DashboardProvider = ({ children }) => {
       ingredientsList,
       ingredientsMap,
       recipesList,
+      stockLedger,
+      restockItem,
+      logItemSpoilage,
+      drainItemToZero,
       waitLogsList,
       outboxOps,
       queuedOutboxCount,
@@ -1471,6 +1569,10 @@ export const DashboardProvider = ({ children }) => {
       ingredientsList,
       ingredientsMap,
       recipesList,
+      stockLedger,
+      restockItem,
+      logItemSpoilage,
+      drainItemToZero,
       waitLogsList,
       outboxOps,
       queuedOutboxCount,
