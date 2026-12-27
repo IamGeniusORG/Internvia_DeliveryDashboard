@@ -31,7 +31,7 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           else
-            TAG="v1.0.1"
+            TAG="v1.0.2"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "apk_name=FleetPulse-${TAG}.apk" >> "$GITHUB_OUTPUT"
@@ -47,8 +47,22 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify pre-installed Android SDK & accept licenses
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at: $SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKMGR="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [[ -z "$SDKMGR" ]]; then
+            echo "sdkmanager not found under $SDK/cmdline-tools — checking PATH"
+            SDKMGR="$(command -v sdkmanager || true)"
+          fi
+          echo "Found sdkmanager: ${SDKMGR:-none}"
+          if [[ -n "$SDKMGR" ]]; then
+            { set +o pipefail; yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true; set -o pipefail; }
+          fi
+          ls -la "$SDK/build-tools" "$SDK/platforms" || true
 
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
@@ -59,9 +73,10 @@ jobs:
           cat > "$HOME/.bubblewrap/config.json" <<EOF
           {
             "jdkPath": "${JAVA_HOME}",
-            "androidSdkPath": "${ANDROID_SDK_ROOT}"
+            "androidSdkPath": "${ANDROID_HOME}"
           }
           EOF
+          cat "$HOME/.bubblewrap/config.json"
 
       - name: Prepare Android signing keystore
         id: sign
