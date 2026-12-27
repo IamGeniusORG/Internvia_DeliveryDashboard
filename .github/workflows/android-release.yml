@@ -118,12 +118,39 @@ jobs:
       - name: Build signed Android APK
         run: |
           cd ./twa-build
-          bubblewrap build --skipPwaValidation
-          ls -lh
-          APK_SRC="$(find . -maxdepth 5 -name '*release-signed.apk' -o -name 'app-release-signed.apk' | head -n 1)"
+          ls -la
+          chmod +x ./gradlew || true
+          set +e
+          { set +o pipefail; yes | bubblewrap build --skipPwaValidation; B_EXIT=$?; set -o pipefail; }
+          set -e
+          echo "bubblewrap build exit: $B_EXIT"
+          if [[ "$B_EXIT" -ne 0 ]] || [[ -z "$(find . -maxdepth 5 -name '*release-signed.apk' 2>/dev/null | head -n 1)" ]]; then
+            echo "Building directly with Gradle assembleRelease + apksigner..."
+            ./gradlew assembleRelease --no-daemon --stacktrace \
+              -Pandroid.injected.signing.store.file="$(pwd)/android.keystore" \
+              -Pandroid.injected.signing.store.password="$BUBBLEWRAP_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="fleetpulse" \
+              -Pandroid.injected.signing.key.password="$BUBBLEWRAP_KEY_PASSWORD"
+          fi
+          find . -maxdepth 6 -name '*.apk' -ls
+          APK_SRC="$(find . -maxdepth 6 -name '*release-signed.apk' -o -name 'app-release.apk' | head -n 1)"
           if [[ -z "$APK_SRC" ]]; then
-            echo "No signed APK found!"
-            exit 1
+            UNSIGNED="$(find . -maxdepth 6 -name '*unsigned.apk' | head -n 1)"
+            if [[ -z "$UNSIGNED" ]]; then
+              echo "No APK produced!"
+              exit 1
+            fi
+            ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+            APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+            "$ZIPALIGN" -v -p 4 "$UNSIGNED" aligned.apk
+            "$APKSIGNER" sign \
+              --ks ./android.keystore \
+              --ks-key-alias fleetpulse \
+              --ks-pass "env:BUBBLEWRAP_KEYSTORE_PASSWORD" \
+              --key-pass "env:BUBBLEWRAP_KEY_PASSWORD" \
+              --out app-release-signed.apk \
+              aligned.apk
+            APK_SRC="app-release-signed.apk"
           fi
           cp "$APK_SRC" "../${{ steps.meta.outputs.apk_name }}"
           cd ..
