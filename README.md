@@ -2,7 +2,7 @@
 
 [![Live Web App](https://img.shields.io/badge/Live_Demo-crave--fleetpulse.vercel.app-E23744?style=for-the-badge&logo=vercel&logoColor=white)](https://crave-fleetpulse.vercel.app/)
 [![Mobile Web App](https://img.shields.io/badge/Install_Mobile_App-PWA_Ready-10B981?style=for-the-badge&logo=googlechrome&logoColor=white)](https://crave-fleetpulse.vercel.app/)
-[![Export Android APK](https://img.shields.io/badge/Get_Android_APK-PWABuilder-F59E0B?style=for-the-badge&logo=android&logoColor=white)](https://www.pwabuilder.com/reportcard?site=https%3A%2F%2Fcrave-fleetpulse.vercel.app)
+[![Download Android APK](https://img.shields.io/badge/Download_APK-v1.0.3_(1.4_MB)-F59E0B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard/releases/latest/download/FleetPulse-v1.0.3.apk)
 [![GitHub Stars](https://img.shields.io/github/stars/IamGeniusORG/Internvia_DeliveryDashboard?style=for-the-badge&logo=github&color=13161F)](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard)
 
 A mobile-first, dark-default **delivery partner decision cockpit** built with **React 18**, **Vite 6**, **Tailwind CSS v3**, **Framer Motion**, **Leaflet**, and **Dexie.js (IndexedDB)** for **Step 1 (Beginner)** of the **Internvia Web Development Internship**.
@@ -93,13 +93,9 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
 
 This project ships as a real installable **Progressive Web App (PWA)** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/icon-192.png`, `public/icons/icon-512.png`).
 
+- **One-Tap Android APK Download:** Grab the signed Trusted Web Activity APK directly from [GitHub Releases (`v1.0.3`, ~1.4 MB)](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard/releases/tag/v1.0.3) — [Direct download `FleetPulse-v1.0.3.apk`](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard/releases/download/v1.0.3/FleetPulse-v1.0.3.apk) *(SHA-256 checksum included)*. Automatically rebuilt on every `v*` tag via `.github/workflows/android-release.yml`.
 - **Android / Desktop (Chrome / Edge):** Open [crave-fleetpulse.vercel.app](https://crave-fleetpulse.vercel.app/) and tap **Get Web App** in the footer (native `beforeinstallprompt` sheet) or **⋮ → Add to Home screen**.
 - **iPhone / iPad (Safari):** Open [crave-fleetpulse.vercel.app](https://crave-fleetpulse.vercel.app/) and tap **Add to Home** in the footer for guided steps (**Share → Add to Home Screen**).
-- **Signed Android APK (TWA):** Generate a free, installable `.apk` directly from the live app via [PWABuilder](https://www.pwabuilder.com/reportcard?site=https%3A%2F%2Fcrave-fleetpulse.vercel.app) or Bubblewrap CLI:
-  ```bash
-  npx @bubblewrap/cli init --manifest https://crave-fleetpulse.vercel.app/manifest.webmanifest
-  npx @bubblewrap/cli build
-  ```
 
 ---
 

@@ -17,7 +17,8 @@ import { PROJECT_META } from '@/utils/constants';
 
 const REPO_URL = PROJECT_META.repoUrl;
 const LIVE_APP_URL = PROJECT_META.liveUrl;
-const PWABUILDER_URL = `https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(LIVE_APP_URL)}`;
+const APK_RELEASE_URL = `${REPO_URL}/releases/latest`;
+const APK_DIRECT_URL = `${REPO_URL}/releases/download/v1.0.3/FleetPulse-v1.0.3.apk`;
 
 /**
  * Install Mobile Web App (PWA) & Android APK Packaging Guide sheet.
@@ -186,24 +187,32 @@ export const InstallAppModal = ({
               <div className="rounded-2xl border border-fp-hairline bg-fp-surface p-4">
                 <p className="inline-flex items-center gap-2 text-[12px] font-bold text-fp-text">
                   <Terminal className="h-4 w-4 text-fp-amber" />
-                  Export a signed Android APK (TWA)
+                  Direct Android APK (Signed TWA · v1.0.3)
                 </p>
                 <p className="mt-1.5 text-[12px] leading-relaxed text-fp-muted">
-                  This repo ships a verified <code className="rounded bg-fp-card px-1 text-[11px] text-fp-text">manifest.webmanifest</code> + <code className="rounded bg-fp-card px-1 text-[11px] text-fp-text">sw.js</code> + PNG icons ready for free APK packaging via{' '}
+                  Built automatically via GitHub Actions + Bubblewrap wrapping{' '}
+                  <code className="rounded bg-fp-card px-1 text-[11px] text-fp-text">{origin}</code>{' '}
+                  with GPS location delegation (~1.4 MB, SHA-256 verified):
+                </p>
+                <a
+                  href={APK_DIRECT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-fp-amber text-[13px] font-extrabold text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98]"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Download FleetPulse-v1.0.3.apk</span>
+                </a>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
                   <a
-                    href="https://www.pwabuilder.com/"
+                    href={APK_RELEASE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-fp-crimson underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-fp-crimson hover:underline"
                   >
-                    PWABuilder
-                  </a>{' '}
-                  or Bubblewrap CLI:
-                </p>
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-fp-muted">
-                    Manifest target: <code className="text-fp-text">{origin}/manifest.webmanifest</code>
-                  </span>
+                    <span>All GitHub Releases</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
                   <button
                     type="button"
                     onClick={handleCopyCmd}
@@ -212,29 +221,16 @@ export const InstallAppModal = ({
                     {copiedCmd ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-fp-emerald" aria-hidden="true" />
-                        <span>Copied</span>
+                        <span>Copied CLI</span>
                       </>
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Copy</span>
+                        <span>Copy Build CLI</span>
                       </>
                     )}
                   </button>
                 </div>
-                <pre className="mt-2 overflow-x-auto rounded-xl border border-fp-hairline bg-fp-lowest p-3 text-[11px] text-emerald-300">
-                  {bubblewrapCmd}
-                </pre>
-                <a
-                  href={PWABUILDER_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-fp-amber/45 bg-fp-amber-tint text-[12px] font-bold text-fp-on-amber transition-colors hover:bg-fp-amber/25"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Open PWABuilder (Export APK)</span>
-                  <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
-                </a>
               </div>
             </div>
           ) : (
