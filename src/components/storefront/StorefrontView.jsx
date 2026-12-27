@@ -39,11 +39,50 @@ import { ProfileDrawer } from '@/components/storefront/ProfileDrawer';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { EASE_SMOOTH } from '@/utils/motion';
+import {
+  CollectionsSection,
+  DiningCashbackBanner,
+  QuickPassModal,
+  RestaurantSkeletonGrid,
+} from '@/components/storefront/ModeExperience';
+
+const PASSES_STORAGE_KEY = 'internvia_passes_v1';
+
+const loadSavedPasses = () => {
+  try {
+    const raw = window.localStorage.getItem(PASSES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
 
 const CATEGORY_TABS = [
-  { id: STORE_TABS.DINING, label: 'Dining Out', icon: Utensils },
-  { id: STORE_TABS.DELIVERY, label: 'Delivery', icon: Bike },
-  { id: STORE_TABS.NIGHTLIFE, label: 'Nightlife', icon: Sparkles },
+  {
+    id: STORE_TABS.DINING,
+    label: 'Dining Out',
+    icon: Utensils,
+    activeText: 'text-amber-600 dark:text-amber-400',
+    activeIcon: 'bg-amber-50 text-amber-600 ring-1 ring-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/40',
+    underline: 'bg-amber-500',
+  },
+  {
+    id: STORE_TABS.DELIVERY,
+    label: 'Delivery',
+    icon: Bike,
+    activeText: 'text-brand dark:text-rose-400',
+    activeIcon: 'bg-rose-50 text-brand ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/35',
+    underline: 'bg-brand',
+  },
+  {
+    id: STORE_TABS.NIGHTLIFE,
+    label: 'Nightlife',
+    icon: Sparkles,
+    activeText: 'text-fuchsia-600 dark:text-fuchsia-400',
+    activeIcon: 'bg-fuchsia-50 text-fuchsia-600 ring-1 ring-fuchsia-300 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:ring-fuchsia-400/40',
+    underline: 'bg-fuchsia-500',
+  },
 ];
 
 export const StorefrontView = () => {
@@ -104,6 +143,55 @@ export const StorefrontView = () => {
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [diningCollectionId, setDiningCollectionId] = useState(null);
+  const [outdoorOnly, setOutdoorOnly] = useState(false);
+  const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [pubsOnly, setPubsOnly] = useState(false);
+  const [isTabLoading, setIsTabLoading] = useState(false);
+  const [savedPasses, setSavedPasses] = useState(loadSavedPasses);
+  const [passTarget, setPassTarget] = useState(null);
+  const gridRef = useRef(null);
+
+  const handleModeSwitch = (nextTab) => {
+    if (nextTab === storeTab) return;
+    setStoreTab(nextTab);
+    setDiningCollectionId(null);
+    setOutdoorOnly(false);
+    setOpenNowOnly(false);
+    setPubsOnly(false);
+    setIsTabLoading(true);
+    window.setTimeout(() => setIsTabLoading(false), 260);
+  };
+
+  const handleCollectionPick = (col) => {
+    const nextId = diningCollectionId === col.id ? null : col.id;
+    setDiningCollectionId(nextId);
+    if (!nextId) {
+      setMinRating(0);
+      setPureVeg(false);
+      setOffersOnly(false);
+      return;
+    }
+    setMinRating(col.minRating ?? 0);
+    setPureVeg(Boolean(col.pureVeg));
+    setOffersOnly(Boolean(col.offersOnly));
+    gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleSavePass = (pass) => {
+    setSavedPasses((prev) => {
+      const next = [pass, ...prev.slice(0, 19)];
+      try {
+        window.localStorage.setItem(PASSES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const diningBookingCount = savedPasses.filter((p) => p.mode === 'dining').length;
+  const nightlifePassCount = savedPasses.filter((p) => p.mode === 'nightlife').length;
 
   const dishScrollRef = useRef(null);
   const brandScrollRef = useRef(null);
@@ -127,21 +215,8 @@ export const StorefrontView = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const visibleRestaurants = useMemo(
-    () =>
-      filterRestaurants(restaurants, {
-        searchQuery,
-        storeTab,
-        pureVeg,
-        cuisine,
-        dishFilter,
-        minRating,
-        offersOnly,
-        sortBy,
-        zoneEtaOffset: selectedZone.etaOffset,
-      }),
-    [
-      restaurants,
+  const visibleRestaurants = useMemo(() => {
+    const base = filterRestaurants(restaurants, {
       searchQuery,
       storeTab,
       pureVeg,
@@ -150,9 +225,29 @@ export const StorefrontView = () => {
       minRating,
       offersOnly,
       sortBy,
-      selectedZone.etaOffset,
-    ]
-  );
+      zoneEtaOffset: selectedZone.etaOffset,
+    });
+    return base.filter((rest) => {
+      if (openNowOnly && !rest.isOpen) return false;
+      if (outdoorOnly && rest.rating < 4.2) return false;
+      if (pubsOnly && rest.distanceKm > 5 && rest.rating < 4.1) return false;
+      return true;
+    });
+  }, [
+    restaurants,
+    searchQuery,
+    storeTab,
+    pureVeg,
+    cuisine,
+    dishFilter,
+    minRating,
+    offersOnly,
+    sortBy,
+    selectedZone.etaOffset,
+    openNowOnly,
+    outdoorOnly,
+    pubsOnly,
+  ]);
 
   const cartSummary = useMemo(
     () => calculateCartTotals(cart.items),
@@ -490,7 +585,7 @@ export const StorefrontView = () => {
           role="tablist"
           aria-label="Dining mode"
         >
-          {CATEGORY_TABS.map(({ id, label, icon: Icon }) => {
+          {CATEGORY_TABS.map(({ id, label, icon: Icon, activeText, activeIcon, underline }) => {
             const isActive = storeTab === id;
             return (
               <button
@@ -498,17 +593,17 @@ export const StorefrontView = () => {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setStoreTab(id)}
+                onClick={() => handleModeSwitch(id)}
                 className={`relative flex shrink-0 items-center gap-3 pb-4 pt-2 text-sm font-semibold transition-colors sm:text-lg ${
                   isActive
-                    ? 'text-brand dark:text-rose-400'
+                    ? activeText
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
                 <span
                   className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors sm:h-14 sm:w-14 ${
                     isActive
-                      ? 'bg-amber-50 text-brand ring-1 ring-amber-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/35'
+                      ? activeIcon
                       : 'bg-slate-100 text-slate-400 dark:bg-[#171B26] dark:text-slate-400'
                   }`}
                 >
@@ -519,7 +614,7 @@ export const StorefrontView = () => {
                   <motion.span
                     layoutId="store-tab-underline"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-brand"
+                    className={`absolute inset-x-0 bottom-0 h-[2.5px] rounded-full ${underline}`}
                   />
                 ) : null}
               </button>
@@ -527,7 +622,27 @@ export const StorefrontView = () => {
           })}
         </div>
 
-        {/* Filter pills */}
+        {/* Collections appear ABOVE filters on Dining Out & Nightlife (matching Zomato flow) */}
+        {storeTab !== STORE_TABS.DELIVERY ? (
+          <div className="-mx-4 sm:-mx-6 lg:-mx-10 xl:-mx-14">
+            <CollectionsSection
+              zoneShort={selectedZone.name.replace(', Kolkata', '')}
+              activeId={diningCollectionId}
+              onSelect={handleCollectionPick}
+              onResetAll={() => {
+                setDiningCollectionId(null);
+                setMinRating(0);
+                setPureVeg(false);
+                setOffersOnly(false);
+                setOutdoorOnly(false);
+                setOpenNowOnly(false);
+                setPubsOnly(false);
+              }}
+            />
+          </div>
+        ) : null}
+
+        {/* Mode-specific Filter Pills */}
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
@@ -547,60 +662,117 @@ export const StorefrontView = () => {
             ) : null}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setPureVeg((prev) => !prev)}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
-              pureVeg
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
-            }`}
-          >
-            Pure Veg
-          </button>
+          {storeTab === STORE_TABS.DELIVERY ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setPureVeg((prev) => !prev)}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                  pureVeg
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                }`}
+              >
+                Pure Veg
+              </button>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowCuisineMenu((prev) => !prev)}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
-                cuisine !== 'All'
-                  ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
-              }`}
-            >
-              <span>{cuisine === 'All' ? 'Cuisines' : cuisine}</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            <AnimatePresence>
-              {showCuisineMenu ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  className="absolute left-0 top-full z-40 mt-2 max-h-64 w-48 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/60"
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowCuisineMenu((prev) => !prev)}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                    cuisine !== 'All'
+                      ? 'border-brand bg-brand-soft text-brand dark:border-brand/50 dark:bg-brand/15 dark:text-rose-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                  }`}
                 >
-                  {['All', ...ALL_CUISINES].map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => {
-                        setCuisine(item);
-                        setShowCuisineMenu(false);
-                      }}
-                      className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-xs font-semibold ${
-                        cuisine === item
-                          ? 'bg-brand-soft text-brand dark:bg-brand/15 dark:text-rose-300'
-                          : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/[0.06]'
-                      }`}
+                  <span>{cuisine === 'All' ? 'Cuisines' : cuisine}</span>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+                <AnimatePresence>
+                  {showCuisineMenu ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      className="absolute left-0 top-full z-40 mt-2 max-h-64 w-48 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/60"
                     >
-                      {item}
-                    </button>
-                  ))}
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-          </div>
+                      {['All', ...ALL_CUISINES].map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => {
+                            setCuisine(item);
+                            setShowCuisineMenu(false);
+                          }}
+                          className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-xs font-semibold ${
+                            cuisine === item
+                              ? 'bg-brand-soft text-brand dark:bg-brand/15 dark:text-rose-300'
+                              : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setMinRating((prev) => (prev >= 4.5 ? 0 : 4.5))}
+                className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                  minRating >= 4.5
+                    ? 'border-amber-400 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                }`}
+              >
+                Rating: 4.5+
+              </button>
+
+              {storeTab === STORE_TABS.DINING ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setOutdoorOnly((prev) => !prev)}
+                    className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                      outdoorOnly
+                        ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                    }`}
+                  >
+                    Outdoor Seating
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenNowOnly((prev) => !prev)}
+                    className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                      openNowOnly
+                        ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                    }`}
+                  >
+                    Open Now
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPubsOnly((prev) => !prev)}
+                  className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                    pubsOnly
+                      ? 'border-fuchsia-400 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+                  }`}
+                >
+                  Pubs &amp; Bars
+                </button>
+              )}
+            </>
+          )}
 
           <button
             type="button"
@@ -614,10 +786,16 @@ export const StorefrontView = () => {
             Offers
           </button>
 
-          {hasActiveFilters ? (
+          {hasActiveFilters || outdoorOnly || openNowOnly || pubsOnly ? (
             <button
               type="button"
-              onClick={clearAllFilters}
+              onClick={() => {
+                clearAllFilters();
+                setDiningCollectionId(null);
+                setOutdoorOnly(false);
+                setOpenNowOnly(false);
+                setPubsOnly(false);
+              }}
               className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-brand hover:bg-brand-soft dark:text-rose-400 dark:hover:bg-brand/15"
             >
               <X className="h-3.5 w-3.5" />
@@ -626,158 +804,220 @@ export const StorefrontView = () => {
           ) : null}
         </div>
 
-        {/* Hurry Offers interactive promo banner (Figma User kit inspiration) */}
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.008 }}
-          whileTap={{ scale: 0.99 }}
-          onClick={() => setOffersOnly(true)}
-          className="mt-6 flex w-full flex-col items-start justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-brand p-5 text-left text-white shadow-lg shadow-brand/15 sm:flex-row sm:items-center sm:px-7"
-        >
-          <div>
-            <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest backdrop-blur-sm">
-              Hurry Offers!
-            </span>
-            <p className="mt-1.5 text-lg font-black tracking-tight sm:text-2xl">
-              Use code FLAT50 or SAVE100 on your next live order
-            </p>
-            <p className="text-xs font-medium text-white/90">
-              Tap to view all kitchens with active discounts in {selectedZone.name.replace(', Kolkata', '')}
-            </p>
-          </div>
-          <span className="shrink-0 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-brand shadow-sm">
-            Shop Offers →
-          </span>
-        </motion.button>
+        {/* Mode-Adaptive Promo Banner */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`hero-${storeTab}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: EASE_SMOOTH }}
+          >
+            {storeTab !== STORE_TABS.DELIVERY ? (
+              <DiningCashbackBanner
+                isNightlife={storeTab === STORE_TABS.NIGHTLIFE}
+                savedCount={
+                  storeTab === STORE_TABS.NIGHTLIFE ? nightlifePassCount : diningBookingCount
+                }
+                onExplore={() => {
+                  setOffersOnly(true);
+                  gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              />
+            ) : (
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.008 }}
+                whileTap={{ scale: 0.99 }}
+                onClick={() => setOffersOnly(true)}
+                className="mt-6 flex w-full flex-col items-start justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-brand p-5 text-left text-white shadow-lg shadow-brand/15 sm:flex-row sm:items-center sm:px-7"
+              >
+                <div>
+                  <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest backdrop-blur-sm">
+                    Hurry Offers!
+                  </span>
+                  <p className="mt-1.5 text-lg font-black tracking-tight sm:text-2xl">
+                    Use code FLAT50 or SAVE100 on your next live order
+                  </p>
+                  <p className="text-xs font-medium text-white/90">
+                    Tap to view all kitchens with active discounts in {selectedZone.name.replace(', Kolkata', '')}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-brand shadow-sm">
+                  Shop Offers →
+                </span>
+              </motion.button>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      {/* Inspiration strip */}
-      <section className="bg-slate-50/90 py-8 dark:border-y dark:border-white/[0.05] dark:bg-[#0E1118]">
-        <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            <span className="mr-1.5 text-brand" aria-hidden="true">✦</span>
-            Inspiration for your first order
-          </h2>
-          <div className="relative mt-5">
-            <div
-              ref={dishScrollRef}
-              className="no-scrollbar flex gap-5 overflow-x-auto pb-2 sm:gap-7"
-            >
-              {INSPIRATION_DISHES.map((dish) => {
-                const isSelected = dishFilter === dish.id;
-                return (
-                  <motion.button
-                    key={dish.id}
-                    type="button"
-                    whileHover={{ y: -4 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() =>
-                      setDishFilter((prev) => (prev === dish.id ? '' : dish.id))
-                    }
-                    className="group flex shrink-0 flex-col items-center gap-2.5 focus-visible:outline-none"
-                  >
-                    <span
-                      className={`h-24 w-24 overflow-hidden rounded-full bg-white shadow-sm ring-2 transition-all dark:bg-[#13161F] dark:shadow-black/40 sm:h-32 sm:w-32 ${
-                        isSelected
-                          ? 'ring-brand ring-offset-2 dark:ring-offset-[#0E1118]'
-                          : 'ring-transparent group-hover:ring-brand/40 dark:ring-white/10'
-                      }`}
+      {/* Delivery-Only Strips (Inspiration + Top Brands) */}
+      {storeTab === STORE_TABS.DELIVERY ? (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="delivery-strips"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.24, ease: EASE_SMOOTH }}
+          >
+              {/* Inspiration strip */}
+              <section className="bg-slate-50/90 py-8 dark:border-y dark:border-white/[0.05] dark:bg-[#0E1118]">
+                <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
+                  <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    <span className="mr-1.5 text-brand" aria-hidden="true">✦</span>
+                    Inspiration for your first order
+                  </h2>
+                  <div className="relative mt-5">
+                    <div
+                      ref={dishScrollRef}
+                      className="no-scrollbar flex gap-5 overflow-x-auto pb-2 sm:gap-7"
                     >
-                      <img
-                        src={dish.image}
-                        alt={dish.label}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
-                      />
-                    </span>
-                    <span
-                      className={`text-sm font-medium sm:text-base ${
-                        isSelected
-                          ? 'font-bold text-brand dark:text-rose-400'
-                          : 'text-slate-700 dark:text-slate-200'
-                      }`}
+                      {INSPIRATION_DISHES.map((dish) => {
+                        const isSelected = dishFilter === dish.id;
+                        return (
+                          <motion.button
+                            key={dish.id}
+                            type="button"
+                            whileHover={{ y: -4 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() =>
+                              setDishFilter((prev) => (prev === dish.id ? '' : dish.id))
+                            }
+                            className="group flex shrink-0 flex-col items-center gap-2.5 focus-visible:outline-none"
+                          >
+                            <span
+                              className={`h-24 w-24 overflow-hidden rounded-full bg-white shadow-sm ring-2 transition-all dark:bg-[#13161F] dark:shadow-black/40 sm:h-32 sm:w-32 ${
+                                isSelected
+                                  ? 'ring-brand ring-offset-2 dark:ring-offset-[#0E1118]'
+                                  : 'ring-transparent group-hover:ring-brand/40 dark:ring-white/10'
+                              }`}
+                            >
+                              <img
+                                src={dish.image}
+                                alt={dish.label}
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                              />
+                            </span>
+                            <span
+                              className={`text-sm font-medium sm:text-base ${
+                                isSelected
+                                  ? 'font-bold text-brand dark:text-rose-400'
+                                  : 'text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {dish.label}
+                            </span>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => scrollStrip(dishScrollRef)}
+                      aria-label="Scroll dishes right"
+                      className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
                     >
-                      {dish.label}
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => scrollStrip(dishScrollRef)}
-              aria-label="Scroll dishes right"
-              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </section>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </section>
 
-      {/* Top brands strip */}
-      <section className="bg-white py-9 dark:bg-[#0B0D12]">
-        <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            <span className="mr-1.5 text-amber-500" aria-hidden="true">◈</span>
-            Top brands for you
-          </h2>
-          <div className="relative mt-5">
-            <div
-              ref={brandScrollRef}
-              className="no-scrollbar flex gap-5 overflow-x-auto pb-2 sm:gap-8"
-            >
-              {TOP_BRANDS.map((brand) => {
-                const eta = Math.max(12, brand.baseEta + selectedZone.etaOffset);
-                return (
-                  <motion.button
-                    key={brand.id}
-                    type="button"
-                    whileHover={{ y: -4, scale: 1.03 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setActiveRestaurantId(brand.id)}
-                    className="group flex shrink-0 flex-col items-center gap-2 focus-visible:outline-none"
-                  >
-                    <span
-                      className={`flex h-24 w-24 items-center justify-center rounded-full text-2xl font-black shadow-md ring-1 ring-slate-200 dark:shadow-black/50 dark:ring-white/15 sm:h-28 sm:w-28 ${brand.bg}`}
+              {/* Top brands strip */}
+              <section className="bg-white py-9 dark:bg-[#0B0D12]">
+                <div className="relative w-full px-4 sm:px-6 lg:px-10 xl:px-14">
+                  <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    <span className="mr-1.5 text-amber-500" aria-hidden="true">◈</span>
+                    Top brands for you
+                  </h2>
+                  <div className="relative mt-5">
+                    <div
+                      ref={brandScrollRef}
+                      className="no-scrollbar flex gap-5 overflow-x-auto pb-2 sm:gap-8"
                     >
-                      {brand.monogram}
-                    </span>
-                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                      {brand.name}
-                    </span>
-                    <span className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
-                      {eta} min
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => scrollStrip(brandScrollRef)}
-              aria-label="Scroll brands right"
-              className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </section>
+                      {TOP_BRANDS.map((brand) => {
+                        const eta = Math.max(12, brand.baseEta + selectedZone.etaOffset);
+                        return (
+                          <motion.button
+                            key={brand.id}
+                            type="button"
+                            whileHover={{ y: -4, scale: 1.03 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => setActiveRestaurantId(brand.id)}
+                            className="group flex shrink-0 flex-col items-center gap-2 focus-visible:outline-none"
+                          >
+                            <span
+                              className={`flex h-24 w-24 items-center justify-center rounded-full text-2xl font-black shadow-md ring-1 ring-slate-200 dark:shadow-black/50 dark:ring-white/15 sm:h-28 sm:w-28 ${brand.bg}`}
+                            >
+                              {brand.monogram}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                              {brand.name}
+                            </span>
+                            <span className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                              {eta} min
+                            </span>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => scrollStrip(brandScrollRef)}
+                      aria-label="Scroll brands right"
+                      className="absolute -right-1 top-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 dark:border-white/10 dark:bg-[#171B26] dark:text-slate-200 dark:hover:bg-[#1F2534] md:flex"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+          </motion.div>
+        </AnimatePresence>
+      ) : null}
 
       {/* Main Restaurants Grid */}
-      <main className="w-full px-4 pb-16 sm:px-6 lg:px-10 xl:px-14">
+      <main ref={gridRef} className="mt-6 w-full scroll-mt-24 px-4 pb-16 sm:px-6 lg:px-10 xl:px-14">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            <span className="italic text-brand">{storeTab}</span> in{' '}
-            {selectedZone.name.replace(', Kolkata', '')}
+            {storeTab === STORE_TABS.DINING ? (
+              <>
+                Trending dining restaurants in{' '}
+                <span className="italic text-amber-500">
+                  {selectedZone.name.replace(', Kolkata', '')}
+                </span>
+              </>
+            ) : storeTab === STORE_TABS.NIGHTLIFE ? (
+              <>
+                Nightlife: Night clubs, pubs and bars in{' '}
+                <span className="italic text-fuchsia-500">
+                  {selectedZone.name.replace(', Kolkata', '')}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="italic text-brand">
+                  {selectedZone.name.replace(', Kolkata', '')}
+                </span>{' '}
+                Restaurants
+              </>
+            )}
           </h2>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             <span className="tabular-nums font-bold">{visibleRestaurants.length}</span>{' '}
-            restaurants found
+            {storeTab === STORE_TABS.DINING
+              ? 'dine-in venues'
+              : storeTab === STORE_TABS.NIGHTLIFE
+                ? 'after-hours spots'
+                : 'restaurants found'}
           </p>
         </div>
 
-        {visibleRestaurants.length === 0 ? (
+        {isTabLoading ? (
+          <RestaurantSkeletonGrid />
+        ) : visibleRestaurants.length === 0 ? (
           <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-6 py-16 text-center dark:border-white/15 dark:bg-[#13161F]">
             <p className="text-base font-bold text-slate-900 dark:text-white">
               No matching restaurants
@@ -882,26 +1122,66 @@ export const StorefrontView = () => {
                       {restaurant.cuisines.join(', ')}
                     </span>
                     <span className="shrink-0 tabular-nums font-medium">
-                      {formatCurrency(restaurant.priceForOne)} for one
+                      {storeTab === STORE_TABS.DINING
+                        ? `${formatCurrency(restaurant.priceForOne * 2)} for two`
+                        : storeTab === STORE_TABS.NIGHTLIFE
+                          ? `${formatCurrency(restaurant.priceForOne * 2)} couple`
+                          : `${formatCurrency(restaurant.priceForOne)} for one`}
                     </span>
                   </div>
 
-                  <div className="mt-1.5 flex items-center justify-between px-1 text-xs">
-                    {restaurant.isOpen ? (
-                      <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
-                        {eta}–{eta + 5} min
+                  {storeTab === STORE_TABS.DINING ? (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 px-1 text-xs dark:border-white/[0.06]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        {restaurant.isOpen ? 'Tables Open' : 'Next slot 7 PM'}
                       </span>
-                    ) : (
-                      <span className="font-semibold text-rose-600 dark:text-rose-400">
-                        Currently not accepting orders
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPassTarget({ restaurant, mode: 'dining' });
+                        }}
+                        className="min-h-[34px] rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 text-[11px] font-bold text-amber-700 transition-colors hover:bg-amber-400 hover:text-slate-950 dark:text-amber-300 dark:hover:bg-amber-400 dark:hover:text-slate-950"
+                      >
+                        Reserve Table
+                      </button>
+                    </div>
+                  ) : storeTab === STORE_TABS.NIGHTLIFE ? (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 px-1 text-xs dark:border-white/[0.06]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-fuchsia-600 dark:text-fuchsia-300">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-fuchsia-400" />
+                        {restaurant.rating >= 4.4 ? 'Live DJ · till 2 AM' : 'Open till 1:30 AM'}
                       </span>
-                    )}
-                    {restaurant.isPureVeg ? (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/25">
-                        PURE VEG
-                      </span>
-                    ) : null}
-                  </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPassTarget({ restaurant, mode: 'nightlife' });
+                        }}
+                        className="min-h-[34px] rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/15 px-3 text-[11px] font-bold text-fuchsia-700 transition-colors hover:bg-fuchsia-500 hover:text-white dark:text-fuchsia-300"
+                      >
+                        Guestlist Pass
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 flex items-center justify-between px-1 text-xs">
+                      {restaurant.isOpen ? (
+                        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+                          {eta}–{eta + 5} min
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-rose-600 dark:text-rose-400">
+                          Currently not accepting orders
+                        </span>
+                      )}
+                      {restaurant.isPureVeg ? (
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/25">
+                          PURE VEG
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
                 </motion.article>
               );
             })}
@@ -935,6 +1215,17 @@ export const StorefrontView = () => {
         onRateOrder={rateOrder}
         onOpenPartner={setAppMode}
       />
+
+      <AnimatePresence>
+        {passTarget ? (
+          <QuickPassModal
+            restaurant={passTarget.restaurant}
+            mode={passTarget.mode}
+            onConfirm={handleSavePass}
+            onClose={() => setPassTarget(null)}
+          />
+        ) : null}
+      </AnimatePresence>
 
       {/* Animated Drawers & Modals */}
       <AnimatePresence>
