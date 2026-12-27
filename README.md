@@ -81,7 +81,9 @@ Linked supporting portals (**`crave ✦`** Customer Storefront and **`Chef Studi
 
 ## Live Demo & Showcase
 
-![crave & FleetPulse Showcase](public/images/share-preview.jpg)
+<a href="https://crave-fleetpulse.vercel.app/">
+  <img src="docs/fleetpulse-showcase.svg" alt="FleetPulse Interactive Workspace Showcase — animated Orders dispatch, live OSRM route map, True Profit engine, and Dexie.js Auto-86 inventory" width="100%" />
+</a>
 
 - **Live App (Vercel):** [https://crave-fleetpulse.vercel.app/](https://crave-fleetpulse.vercel.app/)
 - **GitHub Repository:** [IamGeniusORG/Internvia_DeliveryDashboard](https://github.com/IamGeniusORG/Internvia_DeliveryDashboard) *(Star on GitHub button integrated in Landing hero header)*
