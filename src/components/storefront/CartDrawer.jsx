@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { PROMO_COUPONS } from '@/utils/constants';
 import { calculateCartTotals } from '@/utils/cart';
+import { computeDynamicDiscountAmount } from '@/domain/dynamicPricing';
+import { validateOneTimeVoucher } from '@/domain/rewardsTasks';
+import { redeemOneTimeVoucher } from '@/db/fleetDb';
 import { formatCurrency } from '@/utils/formatters';
 import { BackdropOverlay, SlideDrawer } from '@/components/ui/MotionPrimitives';
 
@@ -30,14 +33,17 @@ export const CartDrawer = ({
   cart,
   user,
   selectedZone,
+  dynamicOffer = null,
+  earnedVouchers = [],
+  initialCouponCode = '',
   kitchenOpen = true,
   onUpdateQty,
   onClearCart,
   onPlaceOrder,
   onClose,
 }) => {
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCode, setAppliedCode] = useState('');
+  const [couponInput, setCouponInput] = useState(initialCouponCode || '');
+  const [appliedCode, setAppliedCode] = useState(initialCouponCode || '');
   const [couponError, setCouponError] = useState('');
   const [tip, setTip] = useState(20);
   const [paymentMethod, setPaymentMethod] = useState('upi');
@@ -52,7 +58,25 @@ export const CartDrawer = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const attemptKeyRef = useRef(null);
 
-  const totals = calculateCartTotals(cart.items, appliedCode, tip);
+  const rawSubtotal = cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const oneTimeCheck = appliedCode
+    ? validateOneTimeVoucher(appliedCode, earnedVouchers, rawSubtotal)
+    : null;
+  const activeOneTimeVoucher = oneTimeCheck?.valid ? oneTimeCheck : null;
+  const autoDiscountAmt = activeOneTimeVoucher
+    ? activeOneTimeVoucher.discount
+    : dynamicOffer?.bestOffer
+      ? computeDynamicDiscountAmount(rawSubtotal, dynamicOffer.bestOffer)
+      : 0;
+  const totals = calculateCartTotals(
+    cart.items,
+    activeOneTimeVoucher ? '' : appliedCode,
+    tip,
+    autoDiscountAmt
+  );
+  const usableVouchers = (earnedVouchers ?? []).filter(
+    (v) => !v.used && new Date(v.expiresAt).getTime() > Date.now()
+  );
   const auto86CartItems = cart.items.filter((item) => item.isAuto86 || item.isUnavailable);
   const freeDeliveryTarget = 499;
   const amountForFreeDelivery = Math.max(0, freeDeliveryTarget - totals.subtotal);
@@ -63,9 +87,21 @@ export const CartDrawer = ({
 
   const handleApplyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
+    // Check earned one-time task vouchers first!
+    const vCheck = validateOneTimeVoucher(code, earnedVouchers, totals.subtotal);
+    if (vCheck.voucher) {
+      if (!vCheck.valid) {
+        setCouponError(vCheck.error);
+        setAppliedCode('');
+        return;
+      }
+      setAppliedCode(code);
+      setCouponError('');
+      return;
+    }
     const coupon = PROMO_COUPONS[code];
     if (!coupon) {
-      setCouponError('Invalid code. Try SAVE100, WELCOME30, or FLAT50.');
+      setCouponError('Invalid code. Try SAVE100, WELCOME30, FLAT50, or a Quest voucher.');
       setAppliedCode('');
       return;
     }
@@ -94,10 +130,18 @@ export const CartDrawer = ({
         dropoffAddress: dropoffAddress.trim() || selectedZone.name,
         couponCode: appliedCode,
         tip,
+        autoDiscount: autoDiscountAmt,
         paymentMethod,
         idempotencyKey: attemptKeyRef.current,
       });
       if (order) {
+        if (activeOneTimeVoucher?.voucher?.code) {
+          try {
+            await redeemOneTimeVoucher(activeOneTimeVoucher.voucher.code, order.id);
+          } catch {
+            // Non-fatal in restricted private browsing
+          }
+        }
         attemptKeyRef.current = null;
         setPlacedOrder(order);
       }
@@ -357,7 +401,12 @@ export const CartDrawer = ({
                     Apply
                   </button>
                 </div>
-                {totals.appliedCoupon ? (
+                {activeOneTimeVoucher ? (
+                  <p className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                    ★ One-time Quest code {activeOneTimeVoucher.voucher.code} applied — saved{' '}
+                    {formatCurrency(activeOneTimeVoucher.discount)}!
+                  </p>
+                ) : totals.appliedCoupon ? (
                   <p className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     ✓ {totals.appliedCoupon.code} applied — saved{' '}
                     {formatCurrency(totals.discount)}!
@@ -368,6 +417,20 @@ export const CartDrawer = ({
                   </p>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-1.5">
+                    {usableVouchers.map((v) => (
+                      <button
+                        key={v.code}
+                        type="button"
+                        onClick={() => {
+                          setCouponInput(v.code);
+                          setAppliedCode(v.code);
+                          setCouponError('');
+                        }}
+                        className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
+                      >
+                        ★ {v.code} ({v.label})
+                      </button>
+                    ))}
                     {Object.keys(PROMO_COUPONS).map((code) => (
                       <button
                         key={code}
@@ -485,18 +548,29 @@ export const CartDrawer = ({
               {/* Bill */}
               <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-white/[0.08] dark:bg-[#13161F]">
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                  <span>Item total</span>
+                  <span>Main order (food items)</span>
                   <span className="tabular-nums font-semibold">
                     {formatCurrency(totals.subtotal)}
                   </span>
                 </div>
                 {totals.discount > 0 ? (
                   <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
-                    <span>Promo discount ({totals.appliedCoupon?.code})</span>
-                    <span className="tabular-nums font-bold">
+                    <span className="truncate pr-2">
+                      {activeOneTimeVoucher
+                        ? `One-Time Quest (${activeOneTimeVoucher.voucher.code})`
+                        : totals.appliedCoupon
+                          ? `Promo (${totals.appliedCoupon.code}) · food only`
+                          : `Auto ${dynamicOffer?.bestOffer?.title ?? 'Offer'} (${dynamicOffer?.bestOffer?.code ?? ''})`}
+                    </span>
+                    <span className="shrink-0 tabular-nums font-bold">
                       -{formatCurrency(totals.discount)}
                     </span>
                   </div>
+                ) : null}
+                {totals.discount > 0 ? (
+                  <p className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    Applied on main food items only — excludes delivery fee, GST &amp; rider tip.
+                  </p>
                 ) : null}
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>Delivery fee</span>

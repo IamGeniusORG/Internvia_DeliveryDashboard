@@ -3,10 +3,9 @@ import { EASE_SMOOTH, SPRING_SNAPPY } from '@/utils/motion';
 
 export const PageTransition = ({ children, className = '' }) => (
   <motion.div
-    initial={{ opacity: 0, y: 12 }}
+    initial={{ opacity: 0, y: 8 }}
     animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -10 }}
-    transition={{ duration: 0.32, ease: EASE_SMOOTH }}
+    transition={{ duration: 0.22, ease: EASE_SMOOTH }}
     className={className}
   >
     {children}

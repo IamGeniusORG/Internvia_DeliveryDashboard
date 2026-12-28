@@ -12,17 +12,17 @@ import {
 } from 'lucide-react';
 import { EASE_SMOOTH } from '@/utils/motion';
 
-const ZOMATO_COLLECTIONS = [
+const DINING_COLLECTIONS = [
   {
-    id: 'insta-worthy',
-    label: 'Insta-worthy spots',
-    image: '/images/dish-pasta.jpg',
-    minRating: 4.5,
+    id: 'dining-heritage',
+    label: 'Fine heritage dining',
+    image: '/images/dish-mutton-biryani.jpg',
+    minRating: 4.6,
     offersOnly: false,
     pureVeg: false,
   },
   {
-    id: 'must-visit-cafes',
+    id: 'dining-cafes',
     label: 'Must visit cafes',
     image: '/images/dish-pancake.jpg',
     minRating: 0,
@@ -30,7 +30,26 @@ const ZOMATO_COLLECTIONS = [
     pureVeg: true,
   },
   {
-    id: 'best-pubs-bars',
+    id: 'dining-thalis',
+    label: 'Family dining classics',
+    image: '/images/dish-thali.jpg',
+    minRating: 4.4,
+    offersOnly: false,
+    pureVeg: false,
+  },
+  {
+    id: 'dining-italian',
+    label: 'Artisan Italian & pasta',
+    image: '/images/dish-pasta.jpg',
+    minRating: 4.5,
+    offersOnly: false,
+    pureVeg: false,
+  },
+];
+
+const NIGHTLIFE_COLLECTIONS = [
+  {
+    id: 'night-pubs',
     label: 'Best pubs & bars',
     image: '/images/dish-sushi.jpg',
     minRating: 4.2,
@@ -38,11 +57,27 @@ const ZOMATO_COLLECTIONS = [
     pureVeg: false,
   },
   {
-    id: 'heritage-dining',
-    label: 'Fine heritage dining',
-    image: '/images/dish-mutton-biryani.jpg',
-    minRating: 4.6,
+    id: 'night-ramen',
+    label: 'After-hours ramen & wok',
+    image: '/images/dish-jp-ramen.jpg',
+    minRating: 4.5,
     offersOnly: false,
+    pureVeg: false,
+  },
+  {
+    id: 'night-sweets',
+    label: 'Midnight sweet cravings',
+    image: '/images/hero-cake.jpg',
+    minRating: 0,
+    offersOnly: false,
+    pureVeg: true,
+  },
+  {
+    id: 'night-grills',
+    label: 'Rooftop grills & tacos',
+    image: '/images/dish-tacos.jpg',
+    minRating: 0,
+    offersOnly: true,
     pureVeg: false,
   },
 ];
@@ -58,6 +93,8 @@ export const CollectionsSection = ({
   onSelect,
   onResetAll,
 }) => {
+  const isNightlife = storeTab === 'Nightlife';
+  const collectionList = isNightlife ? NIGHTLIFE_COLLECTIONS : DINING_COLLECTIONS;
   const modeRestaurants = restaurants.filter((rest) =>
     Array.isArray(rest.categories) ? rest.categories.includes(storeTab) : true
   );
@@ -65,92 +102,135 @@ export const CollectionsSection = ({
   return (
     <section className="w-full px-4 pt-6 sm:px-6 lg:px-10 xl:px-14">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+      <div
+        key={`col-head-${storeTab}`}
+      >
+        <motion.div
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.2, ease: EASE_SMOOTH }}
+        >
           <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            Collections
+            {isNightlife ? (
+              <>
+                Nightlife <span className="italic text-fuchsia-400">Curations</span>
+              </>
+            ) : (
+              <>
+                Dining <span className="italic text-amber-400">Collections</span>
+              </>
+            )}
           </h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-            Explore curated lists of top restaurants, cafes, pubs, and bars in{' '}
-            {zoneShort}, based on live catalog
+            {isNightlife
+              ? `Explore curated pubs, lounges, late-night ramen & midnight spots in ${zoneShort}`
+              : `Explore heritage dining, cozy cafes, family classics & Italian tables in ${zoneShort}`}
           </p>
-        </div>
+        </motion.div>
+      </div>
         <button
           type="button"
           onClick={onResetAll}
-          className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand hover:underline dark:text-rose-400 sm:text-sm"
+          className={`inline-flex items-center gap-0.5 text-xs font-semibold hover:underline sm:text-sm ${
+            isNightlife
+              ? 'text-fuchsia-500 dark:text-fuchsia-400'
+              : 'text-amber-600 dark:text-amber-400'
+          }`}
         >
-          <span>All collections in {zoneShort}</span>
+          <span>All {isNightlife ? 'nightlife' : 'dining'} in {zoneShort}</span>
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="no-scrollbar mt-5 grid grid-flow-col auto-cols-[72%] gap-3.5 overflow-x-auto pb-2 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4">
-        {ZOMATO_COLLECTIONS.map((col) => {
-          const active = activeId === col.id;
-          const liveCount = modeRestaurants.filter((rest) => {
-            if (col.minRating > 0 && rest.rating < col.minRating) return false;
-            if (col.pureVeg && !rest.isPureVeg) return false;
-            if (col.offersOnly && !rest.offerTag) return false;
-            return true;
-          }).length;
-          return (
-            <motion.button
-              key={col.id}
-              type="button"
-              whileHover={{ y: -4 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => onSelect(col)}
-              className={`group relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-slate-900 text-left shadow-md transition-all sm:aspect-[3/3.6] ${
-                active
-                  ? 'ring-2 ring-brand ring-offset-2 dark:ring-offset-[#0B0D12]'
-                  : 'ring-1 ring-white/10'
-              }`}
-            >
-              <img
-                src={col.image}
-                alt={col.label}
-                loading="lazy"
-                onError={(event) => {
-                  event.currentTarget.src = '/images/dish-biryani.jpg';
+      <div
+        key={`col-grid-${storeTab}`}
+        className="no-scrollbar mt-5 grid grid-flow-col auto-cols-[72%] gap-3.5 overflow-x-auto pb-2 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4"
+      >
+          {collectionList.map((col, idx) => {
+            const active = activeId === col.id;
+            const liveCount = modeRestaurants.filter((rest) => {
+              if (col.minRating > 0 && rest.rating < col.minRating) return false;
+              if (col.pureVeg && !rest.isPureVeg) return false;
+              if (col.offersOnly && !rest.offerTag) return false;
+              return true;
+            }).length;
+            return (
+              <motion.button
+                key={col.id}
+                type="button"
+                initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  duration: 0.34,
+                  delay: idx * 0.055,
+                  ease: EASE_SMOOTH,
                 }}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div
-                className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent"
-                aria-hidden="true"
-              />
-              <div className="absolute inset-x-0 bottom-0 p-4 text-white">
-                <p className="font-display text-lg font-bold leading-tight drop-shadow-sm">
-                  {col.label}
-                </p>
-                <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-white/90">
-                  <span className="tabular-nums">
-                    {liveCount} {liveCount === 1 ? 'Place' : 'Places'}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </p>
-              </div>
-            </motion.button>
-          );
-        })}
+                whileHover={{ y: -5 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => onSelect(col)}
+                className={`group relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-slate-900 text-left shadow-md transition-shadow sm:aspect-[3/3.6] ${
+                  active
+                    ? isNightlife
+                      ? 'ring-2 ring-fuchsia-400 ring-offset-2 dark:ring-offset-[#0B0D12]'
+                      : 'ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-[#0B0D12]'
+                    : 'ring-1 ring-white/10'
+                }`}
+              >
+                <img
+                  src={col.image}
+                  alt={col.label}
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.src = '/images/dish-biryani.jpg';
+                  }}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div
+                  className={`absolute inset-0 ${
+                    isNightlife
+                      ? 'bg-gradient-to-t from-[#1A082A]/95 via-black/25 to-fuchsia-950/15'
+                      : 'bg-gradient-to-t from-[#1C1205]/95 via-black/25 to-amber-950/10'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                  <p className="font-display text-lg font-bold leading-tight drop-shadow-sm">
+                    {col.label}
+                  </p>
+                  <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-white/90">
+                    <span className="tabular-nums">
+                      {liveCount} {liveCount === 1 ? 'Place' : 'Places'}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </p>
+                </div>
+              </motion.button>
+            );
+          })}
       </div>
     </section>
   );
 };
 
 export const DiningCashbackBanner = ({ isNightlife, savedCount, onExplore }) => (
-  <div className="mt-5 flex w-full flex-col items-start justify-between gap-4 overflow-hidden rounded-3xl border border-indigo-400/25 bg-gradient-to-r from-[#2D1460] via-[#4C1D95] to-[#1E1B4B] p-5 text-white shadow-xl shadow-indigo-950/35 sm:flex-row sm:items-center sm:px-8 sm:py-6">
+  <div
+    className={`mt-5 flex w-full flex-col items-start justify-between gap-4 overflow-hidden rounded-3xl border p-5 text-white shadow-xl sm:flex-row sm:items-center sm:px-8 sm:py-6 ${
+      isNightlife
+        ? 'border-fuchsia-400/30 bg-gradient-to-r from-[#2D1460] via-[#6B1D7F] to-[#1E1B4B] shadow-fuchsia-950/35'
+        : 'border-amber-400/35 bg-gradient-to-r from-[#3D2006] via-[#78350F] to-[#1C1917] shadow-amber-950/35'
+    }`}
+  >
     <div>
-      <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-indigo-100 backdrop-blur-sm">
+      <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white/95 backdrop-blur-sm">
         {isNightlife ? 'Nightlife Gold Perks' : 'Dining Out Gold Offer'}
       </span>
       <p className="mt-2 flex flex-wrap items-baseline gap-2 font-display text-xl font-black tracking-tight sm:text-3xl">
         <span>UP TO 50% OFF</span>
-        <span className="text-sm font-semibold uppercase text-indigo-200">or</span>
+        <span className="text-sm font-semibold uppercase text-white/75">or</span>
         <span>UP TO ₹250 OFF</span>
       </p>
-      <p className="mt-1 text-xs font-medium text-indigo-100/90 sm:text-sm">
-        + 20% cashback on your first dining bill
+      <p className="mt-1 text-xs font-medium text-white/85 sm:text-sm">
+        + 20% cashback on your first {isNightlife ? 'night out' : 'dining'} bill
         {savedCount > 0
           ? ` · ${savedCount} ${isNightlife ? 'guestlist pass' : 'table booking'}${savedCount === 1 ? '' : 's'} saved tonight`
           : ''}
@@ -159,7 +239,9 @@ export const DiningCashbackBanner = ({ isNightlife, savedCount, onExplore }) => 
     <button
       type="button"
       onClick={onExplore}
-      className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-white px-5 text-xs font-extrabold text-[#3B0764] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-white px-5 text-xs font-extrabold shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] ${
+        isNightlife ? 'text-[#4C1D95]' : 'text-[#78350F]'
+      }`}
     >
       <span>Explore restaurants</span>
       <ChevronRight className="h-4 w-4" aria-hidden="true" />

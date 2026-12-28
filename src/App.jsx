@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { MotionConfig } from 'framer-motion';
 import { APP_MODES, NAV_TABS } from '@/utils/constants';
 import { DashboardProvider } from '@/context/DashboardContext';
 import { useDashboard } from '@/hooks/useDashboard';
@@ -14,6 +14,7 @@ import { FleetPulseHubView } from '@/components/fleet/FleetPulseHubView';
 import { ToastContainer } from '@/components/ui/ToastContainer';
 import { ShareCardModal } from '@/components/ui/ShareCardModal';
 import { LaunchSplash } from '@/components/ui/LaunchSplash';
+import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { PageTransition } from '@/components/ui/MotionPrimitives';
 
 const DashboardContent = () => {
@@ -28,7 +29,10 @@ const DashboardContent = () => {
       [APP_MODES.PARTNER]: 'FleetPulse ✦ — Rider Dispatch Cockpit',
     };
     document.title = titles[appMode] ?? 'crave ✦ — Live Food Ecosystem';
-  }, [appMode]);
+    // Prevent stale body scroll locks or deep scroll offsets when switching portals/tabs
+    document.body.style.overflow = '';
+    window.scrollTo(0, 0);
+  }, [appMode, activeTab]);
 
   const renderPartnerView = () => {
     switch (activeTab) {
@@ -44,7 +48,7 @@ const DashboardContent = () => {
 
   return (
     <>
-      <AnimatePresence mode="wait">
+      <AppErrorBoundary key={appMode}>
         {appMode === APP_MODES.LANDING ? (
           <PageTransition key="landing">
             <LandingView />
@@ -64,15 +68,13 @@ const DashboardContent = () => {
         ) : (
           <PageTransition key="partner">
             <AppShell>
-              <AnimatePresence mode="wait">
-                <PageTransition key={activeTab}>
-                  {renderPartnerView()}
-                </PageTransition>
-              </AnimatePresence>
+              <PageTransition key={activeTab}>
+                {renderPartnerView()}
+              </PageTransition>
             </AppShell>
           </PageTransition>
         )}
-      </AnimatePresence>
+      </AppErrorBoundary>
       {appMode !== APP_MODES.PARTNER ? <ToastContainer dark={theme === 'dark'} /> : null}
       <ShareCardModal />
       <LaunchSplash />

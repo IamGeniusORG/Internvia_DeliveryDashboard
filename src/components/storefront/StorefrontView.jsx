@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUp,
   Bell,
   Bike,
+  Cake,
+  Calendar,
   ChevronDown,
   ChevronRight,
   Heart,
@@ -16,6 +19,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Trophy,
   User,
   Utensils,
   X,
@@ -29,6 +33,10 @@ import { APP_MODES, STORE_TABS } from '@/utils/constants';
 import { calculateCartTotals, filterRestaurants } from '@/utils/cart';
 import { formatCurrency } from '@/utils/formatters';
 import { ZONE_COORDS, rankRestaurantsByNearest } from '@/utils/geo';
+import {
+  SEASONAL_CALENDAR_RULES,
+  computeDynamicOffer,
+} from '@/domain/dynamicPricing';
 import { useDashboard } from '@/hooks/useDashboard';
 import { AuthModal } from '@/components/storefront/AuthModal';
 import { FilterModal } from '@/components/storefront/FilterModal';
@@ -46,8 +54,12 @@ import {
   RestaurantSkeletonGrid,
 } from '@/components/storefront/ModeExperience';
 import { FoodShareModal } from '@/components/storefront/FoodShareModal';
+import { CraveTasksModal } from '@/components/storefront/CraveTasksModal';
+import { evaluateTasksProgress } from '@/domain/rewardsTasks';
+import { db } from '@/db/fleetDb';
 
 const PASSES_STORAGE_KEY = 'internvia_passes_v1';
+const SHARES_COUNT_KEY = 'crave_shares_count_v1';
 
 const loadSavedPasses = () => {
   try {
@@ -142,6 +154,17 @@ export const StorefrontView = () => {
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [showCalendarMenu, setShowCalendarMenu] = useState(false);
+  const [showTasksModal, setShowTasksModal] = useState(false);
+  const [quickCouponCode, setQuickCouponCode] = useState('');
+  const [sharesCount, setSharesCount] = useState(() => {
+    try {
+      return Number.parseInt(window.localStorage.getItem(SHARES_COUNT_KEY) || '0', 10) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [previewDateIso, setPreviewDateIso] = useState('');
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [diningCollectionId, setDiningCollectionId] = useState(null);
   const [outdoorOnly, setOutdoorOnly] = useState(false);
@@ -322,6 +345,63 @@ export const StorefrontView = () => {
   const scrollStrip = (ref) => {
     ref.current?.scrollBy({ left: 260, behavior: 'smooth' });
   };
+
+  const earnedVouchersRaw = useLiveQuery(async () => {
+    try {
+      return await db.vouchers.orderBy('createdAt').reverse().toArray();
+    } catch {
+      return [];
+    }
+  }, []);
+  const earnedVouchers = useMemo(() => earnedVouchersRaw ?? [], [earnedVouchersRaw]);
+  const savedReviewsCount =
+    useLiveQuery(async () => {
+      try {
+        return await db.reviews.count();
+      } catch {
+        return 0;
+      }
+    }, []) ?? 0;
+
+  const questStats = useMemo(() => {
+    const uniqueRest = new Set(
+      trackedOrders.map((o) => o.restaurantId || o.restaurantName).filter(Boolean)
+    ).size;
+    return {
+      ordersCount: trackedOrders.length,
+      favoritesCount: favorites.length,
+      sharesCount,
+      uniqueRestaurantsCount: uniqueRest,
+      reviewsCount: savedReviewsCount,
+    };
+  }, [trackedOrders, favorites.length, sharesCount, savedReviewsCount]);
+
+  const claimableQuestsCount = useMemo(
+    () => evaluateTasksProgress(questStats, earnedVouchers).filter((t) => t.claimable).length,
+    [questStats, earnedVouchers]
+  );
+
+  const incrementSharesCount = () => {
+    setSharesCount((prev) => {
+      const next = prev + 1;
+      try {
+        window.localStorage.setItem(SHARES_COUNT_KEY, String(next));
+      } catch {
+        // Ignore storage quota
+      }
+      return next;
+    });
+  };
+
+  const dynamicOffer = useMemo(
+    () =>
+      computeDynamicOffer({
+        orderCount: trackedOrders.length,
+        birthday: user?.birthday || '',
+        date: previewDateIso ? new Date(`${previewDateIso}T12:00:00`) : new Date(),
+      }),
+    [trackedOrders.length, user?.birthday, previewDateIso]
+  );
 
   const activeFilterCount =
     (sortBy !== 'recommended' ? 1 : 0) +
@@ -522,6 +602,150 @@ export const StorefrontView = () => {
                         ))}
                       </ul>
                     )}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
+            {/* Quests & One-Time Rewards Button */}
+            <button
+              type="button"
+              onClick={() => setShowTasksModal(true)}
+              aria-label="Open Quests & One-Time Discount Codes"
+              title="Complete quests to earn random one-time discount codes"
+              className="relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300/70 bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+            >
+              <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">Quests</span>
+              {claimableQuestsCount > 0 ? (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 tabular-nums text-[10px] font-bold text-white">
+                  {claimableQuestsCount}
+                </span>
+              ) : null}
+            </button>
+
+            {/* Calendar Seasonal & Usage Dynamic Offers Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowCalendarMenu((prev) => !prev)}
+                aria-label="Seasonal & dynamic offers calendar"
+                title={`Active offer: ${dynamicOffer.bestOffer.code} (${dynamicOffer.bestOffer.percent}% OFF)`}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300/70 bg-amber-50 px-2.5 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+              >
+                {dynamicOffer.birthdayActive ? (
+                  <Cake className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden tabular-nums xl:inline">
+                  {dynamicOffer.bestOffer.percent}% OFF
+                </span>
+              </button>
+              <AnimatePresence>
+                {showCalendarMenu ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    className="fixed left-3 right-3 top-16 z-40 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-white/10 dark:bg-[#13161F] dark:shadow-black/70 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-white/[0.08]">
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          Dynamic Offers Calendar
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {previewDateIso ? `Previewing ${previewDateIso}` : 'Auto-triggered by live date & usage'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowCalendarMenu(false)}
+                        aria-label="Close calendar offers"
+                        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Active Best Offer Card */}
+                    <div className="mt-2.5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-2.5 text-xs">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        Active Auto-Discount
+                      </p>
+                      <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">
+                        {dynamicOffer.bestOffer.title} · {dynamicOffer.bestOffer.percent}% OFF ({dynamicOffer.bestOffer.code})
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-slate-600 dark:text-slate-300">
+                        Your usage tier: <strong>{dynamicOffer.usageTier.label}</strong> ({dynamicOffer.usageTier.orderCount} orders → {dynamicOffer.usageTier.percent}% base)
+                      </p>
+                    </div>
+
+                    {/* Calendar Rules */}
+                    <div className="fp-scrollbar mt-2.5 max-h-40 space-y-1 overflow-y-auto">
+                      {SEASONAL_CALENDAR_RULES.map((rule) => {
+                        const active = dynamicOffer.seasonalOffer.id === rule.id;
+                        return (
+                          <button
+                            key={rule.id}
+                            type="button"
+                            onClick={() => setPreviewDateIso(rule.previewIso)}
+                            className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                              active
+                                ? 'border-amber-400 bg-amber-500/15 font-bold text-amber-800 dark:text-amber-200'
+                                : 'border-slate-100 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/[0.06] dark:bg-[#1B1F2B] dark:text-slate-300'
+                            }`}
+                          >
+                            <span className="truncate">
+                              {rule.title} <span className="opacity-70">({rule.season})</span>
+                            </span>
+                            <span className="ml-2 shrink-0 tabular-nums font-extrabold">
+                              {rule.percent}%
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Quick Preview Switcher */}
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5 dark:border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDateIso('')}
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                          !previewDateIso
+                            ? 'bg-brand text-white'
+                            : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        Live Today
+                      </button>
+                      {user?.birthday ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const [, m, d] = user.birthday.split('-');
+                            const yr = new Date().getFullYear();
+                            setPreviewDateIso(`${yr}-${m}-${d}`);
+                          }}
+                          className="rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                        >
+                          🎂 Test Birthday
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCalendarMenu(false);
+                            setAuthModalMode('signup');
+                          }}
+                          className="rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                        >
+                          + Add Birthday (40% OFF)
+                        </button>
+                      )}
+                    </div>
                   </motion.div>
                 ) : null}
               </AnimatePresence>
@@ -877,13 +1101,15 @@ export const StorefrontView = () => {
               >
                 <div>
                   <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest backdrop-blur-sm">
-                    Hurry Offers!
+                    {dynamicOffer.birthdayActive
+                      ? '🎂 Birthday Offer Unlocked!'
+                      : `${dynamicOffer.seasonalOffer.season} · Auto Calendar Offer`}
                   </span>
                   <p className="mt-1.5 text-lg font-black tracking-tight sm:text-2xl">
-                    Use code FLAT50 or SAVE100 on your next live order
+                    {dynamicOffer.bestOffer.title}: {dynamicOffer.bestOffer.percent}% OFF ({dynamicOffer.bestOffer.code})
                   </p>
                   <p className="text-xs font-medium text-white/90">
-                    Tap to view all kitchens with active discounts in {activeAreaLabel}
+                    Usage tier: {dynamicOffer.usageTier.label} ({dynamicOffer.usageTier.orderCount} orders · {dynamicOffer.usageTier.percent}% base) · Auto-applied in Cart
                   </p>
                 </div>
                 <span className="shrink-0 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-brand shadow-sm">
@@ -1132,6 +1358,7 @@ export const StorefrontView = () => {
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
+                          incrementSharesCount();
                           setFoodShareTarget({ restaurant, dish: null });
                         }}
                         aria-label={`Share ${restaurant.name}`}
@@ -1380,16 +1607,36 @@ export const StorefrontView = () => {
       </AnimatePresence>
 
       <AnimatePresence>
+        {showTasksModal ? (
+          <CraveTasksModal
+            stats={questStats}
+            vouchers={earnedVouchers}
+            onApplyVoucher={(code) => {
+              setQuickCouponCode(code);
+              setShowCartDrawer(true);
+            }}
+            onClose={() => setShowTasksModal(false)}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {showCartDrawer ? (
           <CartDrawer
             cart={cart}
             user={user}
             selectedZone={selectedZone}
+            dynamicOffer={dynamicOffer}
+            earnedVouchers={earnedVouchers}
+            initialCouponCode={quickCouponCode}
             kitchenOpen={kitchenOpen}
             onUpdateQty={updateCartItemQty}
             onClearCart={clearCart}
             onPlaceOrder={placeCustomerOrder}
-            onClose={() => setShowCartDrawer(false)}
+            onClose={() => {
+              setQuickCouponCode('');
+              setShowCartDrawer(false);
+            }}
           />
         ) : null}
       </AnimatePresence>

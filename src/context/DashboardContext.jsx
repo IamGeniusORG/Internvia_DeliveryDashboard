@@ -316,16 +316,48 @@ export const DashboardProvider = ({ children }) => {
     });
   }, []);
 
-  const settingsRows = useLiveQuery(() => db.settings.toArray(), [], null);
-  const ingredientsList = useLiveQuery(() => db.ingredients.toArray(), [], []);
-  const recipesList = useLiveQuery(() => db.recipes.toArray(), [], []);
-  const stockLedger = useLiveQuery(
-    () => db.stock_ledger.orderBy('id').reverse().limit(150).toArray(),
-    [],
-    []
-  );
-  const waitLogsList = useLiveQuery(() => db.wait_logs.toArray(), [], []);
-  const outboxOps = useLiveQuery(() => db.outbox.toArray(), [], []);
+  const settingsRows = useLiveQuery(async () => {
+    try {
+      return await db.settings.toArray();
+    } catch {
+      return null;
+    }
+  }, [], null);
+  const ingredientsList = useLiveQuery(async () => {
+    try {
+      return await db.ingredients.toArray();
+    } catch {
+      return [];
+    }
+  }, [], []);
+  const recipesList = useLiveQuery(async () => {
+    try {
+      return await db.recipes.toArray();
+    } catch {
+      return [];
+    }
+  }, [], []);
+  const stockLedger = useLiveQuery(async () => {
+    try {
+      return await db.stock_ledger.orderBy('id').reverse().limit(150).toArray();
+    } catch {
+      return [];
+    }
+  }, [], []);
+  const waitLogsList = useLiveQuery(async () => {
+    try {
+      return await db.wait_logs.toArray();
+    } catch {
+      return [];
+    }
+  }, [], []);
+  const outboxOps = useLiveQuery(async () => {
+    try {
+      return await db.outbox.toArray();
+    } catch {
+      return [];
+    }
+  }, [], []);
 
   const riderSettings = useMemo(() => {
     if (!settingsRows || settingsRows.length === 0) return DEFAULT_RIDER_SETTINGS;
@@ -969,6 +1001,7 @@ export const DashboardProvider = ({ children }) => {
       deliveryNote,
       couponCode,
       tip,
+      autoDiscount = 0,
       paymentMethod = PAYMENT_METHODS.UPI,
       idempotencyKey,
     }) => {
@@ -981,7 +1014,7 @@ export const DashboardProvider = ({ children }) => {
         return null;
       }
       if (cart.items.length === 0) return null;
-      const totals = calculateCartTotals(cart.items, couponCode, tip);
+      const totals = calculateCartTotals(cart.items, couponCode, tip, autoDiscount);
       const restaurant = RESTAURANTS.find((item) => item.id === cart.restaurantId);
       const orderId = `ORD-${Math.floor(8500 + Math.random() * 1400)}`;
       const lineItems = cart.items.map((item, idx) => ({

@@ -39,6 +39,18 @@ export const createFleetDb = (name = FLEET_DB_NAME) => {
     reviews: '++id, orderId, restaurantId, restaurantName, customerName, foodRating, deliveryRating, createdAt',
     partners: 'id, role, email, restaurantId, createdAt',
   });
+  database.version(3).stores({
+    ingredients: 'id, name, unit, updatedAt',
+    recipes: 'id, dishId, ingredientId, [dishId+ingredientId]',
+    stock_ledger: '++id, ingredientId, reason, orderId, createdAt',
+    stock_reservations: 'id, orderId, ingredientId, status, createdAt',
+    outbox: '++id, opId, orderId, action, status, clientTimestamp',
+    wait_logs: '++id, orderId, restaurantId, restaurantName, pickedUpAt',
+    settings: 'key',
+    reviews: '++id, orderId, restaurantId, restaurantName, customerName, foodRating, deliveryRating, createdAt',
+    partners: 'id, role, email, restaurantId, createdAt',
+    vouchers: 'code, taskId, used, expiresAt, createdAt',
+  });
   return database;
 };
 
@@ -258,8 +270,42 @@ export const savePartnerProfile = async (partner, targetDb = db) => {
     address: partner.address ? String(partner.address).trim() : null,
     vehicle: partner.vehicle ? String(partner.vehicle).trim() : null,
     zone: partner.zone ? String(partner.zone).trim() : null,
+    birthday: partner.birthday ? String(partner.birthday).trim() : null,
     createdAt: partner.createdAt || new Date().toISOString(),
   };
   await targetDb.partners.put(clean);
   return clean;
+};
+
+/**
+ * Idempotently stores a newly claimed one-time reward voucher for a completed task.
+ */
+export const saveTaskVoucher = async (voucher, targetDb = db) => {
+  const existing = await targetDb.vouchers
+    .where('taskId')
+    .equals(voucher.taskId)
+    .first();
+  if (existing) return existing;
+  await targetDb.vouchers.put(voucher);
+  return voucher;
+};
+
+/**
+ * Atomically marks a one-time voucher as used after checkout so it cannot be reused.
+ */
+export const redeemOneTimeVoucher = async (code, orderId, targetDb = db) => {
+  const normalized = String(code || '').trim().toUpperCase();
+  if (!normalized) return null;
+  return targetDb.transaction('rw', targetDb.vouchers, async () => {
+    const voucher = await targetDb.vouchers.get(normalized);
+    if (!voucher || voucher.used) return null;
+    const updated = {
+      ...voucher,
+      used: true,
+      usedAt: new Date().toISOString(),
+      usedOrderId: orderId || null,
+    };
+    await targetDb.vouchers.put(updated);
+    return updated;
+  });
 };

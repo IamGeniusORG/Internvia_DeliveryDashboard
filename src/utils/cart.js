@@ -1,6 +1,6 @@
 import { PROMO_COUPONS } from '@/utils/constants';
 
-export const calculateCartTotals = (items, couponCode = '', tip = 0) => {
+export const calculateCartTotals = (items, couponCode = '', tip = 0, autoDiscount = 0) => {
   const safeItems = Array.isArray(items) ? items : [];
   const itemCount = safeItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = safeItems.reduce(
@@ -25,6 +25,13 @@ export const calculateCartTotals = (items, couponCode = '', tip = 0) => {
     appliedCoupon = coupon;
   }
 
+  // Apply usage / calendar / birthday auto-discount when no higher manual coupon overrides it
+  const safeAuto = Math.max(0, Number(autoDiscount) || 0);
+  const appliedAutoDiscount = !appliedCoupon && safeAuto > 0 ? Math.min(subtotal, safeAuto) : 0;
+  if (appliedAutoDiscount > 0) {
+    discount = appliedAutoDiscount;
+  }
+
   const deliveryFee = subtotal === 0 ? 0 : subtotal >= 499 ? 0 : 35;
   const taxes = subtotal === 0 ? 0 : Math.round((subtotal - discount) * 0.05);
   const safeTip = subtotal === 0 ? 0 : Math.max(0, Number(tip) || 0);
@@ -38,6 +45,7 @@ export const calculateCartTotals = (items, couponCode = '', tip = 0) => {
     subtotal,
     discount,
     appliedCoupon,
+    appliedAutoDiscount,
     deliveryFee,
     taxes,
     tip: safeTip,

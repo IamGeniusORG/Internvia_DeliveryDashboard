@@ -55,10 +55,13 @@ export const ExploreFooter = ({ showAccordions = true }) => {
   const { canInstallNatively, isInstalled, promptInstall } = usePwaInstall();
 
   const liveReviews =
-    useLiveQuery(
-      () => db.reviews.orderBy('createdAt').reverse().limit(6).toArray(),
-      []
-    ) ?? [];
+    useLiveQuery(async () => {
+      try {
+        return await db.reviews.orderBy('createdAt').reverse().limit(6).toArray();
+      } catch {
+        return [];
+      }
+    }, []) ?? [];
 
   const accordionSections = [
     {

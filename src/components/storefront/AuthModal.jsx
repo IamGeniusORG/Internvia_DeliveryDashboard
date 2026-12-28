@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bike, ChefHat, Store, X } from 'lucide-react';
+import { Bike, Calendar, ChefHat, Store, X } from 'lucide-react';
 import { BackdropOverlay, PopModal } from '@/components/ui/MotionPrimitives';
 import { savePartnerProfile } from '@/db/fleetDb';
 
@@ -20,6 +20,7 @@ export const AuthModal = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [birthday, setBirthday] = useState('');
   // Rider fields
   const [vehicle, setVehicle] = useState('Electric Scooter');
   const [zone, setZone] = useState('Salt Lake & New Town');
@@ -54,6 +55,7 @@ export const AuthModal = ({
       name: cleanName.charAt(0).toUpperCase() + cleanName.slice(1),
       email: cleanEmail,
       phone: phone.trim(),
+      birthday: role === 'customer' ? birthday || null : null,
       vehicle: role === 'rider' ? vehicle : null,
       zone: role === 'rider' ? zone.trim() || 'Salt Lake & New Town' : null,
       restaurantName: role === 'chef' ? restaurantName.trim() : null,
@@ -205,6 +207,25 @@ export const AuthModal = ({
               className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 outline-none focus:border-brand dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 sm:text-sm"
             />
           </div>
+
+          {role === 'customer' ? (
+            <div>
+              <label
+                htmlFor="auth-birthday"
+                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span>Date of Birth (optional)</span>
+              </label>
+              <input
+                id="auth-birthday"
+                type="date"
+                value={birthday}
+                onChange={(event) => setBirthday(event.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 outline-none focus:border-brand dark:border-white/10 dark:bg-[#1B1F2B] dark:text-white dark:[color-scheme:dark] sm:text-sm"
+              />
+            </div>
+          ) : null}
 
           {/* Rider-specific onboarding details */}
           {role === 'rider' ? (
