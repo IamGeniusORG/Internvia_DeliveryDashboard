@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { Check, Radio, RotateCcw, Share2, Wifi, WifiOff } from 'lucide-react';
+import { Check, Radio, RotateCcw, Share2, Store, Wifi, WifiOff } from 'lucide-react';
 import { APP_MODES } from '@/utils/constants';
 import { formatCurrency } from '@/utils/formatters';
 import { useConfirmTap } from '@/hooks/useConfirmTap';
@@ -86,6 +86,17 @@ export const TopHeader = () => {
               );
             })}
           </nav>
+
+          {/* Quick jump to FleetPulse Partner Restaurants & Full/Part-Time Shift selector */}
+          <button
+            type="button"
+            onClick={() => setAppMode(APP_MODES.FLEETPULSE_HUB)}
+            title="Switch assigned restaurant or Full-Time / Part-Time shift"
+            className="hidden min-h-[36px] items-center gap-1.5 rounded-full border border-fp-emerald/40 bg-fp-emerald-tint px-3 text-[11px] font-bold text-fp-on-emerald hover:bg-fp-emerald/25 lg:inline-flex"
+          >
+            <Store className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Kitchen &amp; Shift</span>
+          </button>
 
           {/* Zone location pill + Live Browser Storage badge (desktop) */}
           <div className="hidden lg:inline-flex">

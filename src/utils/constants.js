@@ -7,6 +7,7 @@ export const REALTIME_CHANNEL_NAME = 'internvia_realtime_v1';
 export const APP_MODES = Object.freeze({
   LANDING: 'landing',
   STOREFRONT: 'storefront',
+  FLEETPULSE_HUB: 'fleetpulse_hub',
   CHEF: 'chef',
   PARTNER: 'partner',
 });

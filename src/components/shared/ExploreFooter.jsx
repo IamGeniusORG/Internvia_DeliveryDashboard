@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BadgeCheck,
   ChevronDown,
   Download,
   Github,
@@ -10,8 +12,11 @@ import {
   MapPin,
   Share2,
   Smartphone,
+  Star,
   Youtube,
 } from 'lucide-react';
+import { db } from '@/db/fleetDb';
+import { formatTime } from '@/utils/formatters';
 import { APP_MODES, DELIVERY_ZONES, STORE_TABS } from '@/utils/constants';
 import { ALL_CUISINES } from '@/data/restaurants';
 import { useDashboard } from '@/hooks/useDashboard';
@@ -48,6 +53,12 @@ export const ExploreFooter = ({ showAccordions = true }) => {
   const [language, setLanguage] = useState('English');
   const [installModalTab, setInstallModalTab] = useState(null);
   const { canInstallNatively, isInstalled, promptInstall } = usePwaInstall();
+
+  const liveReviews =
+    useLiveQuery(
+      () => db.reviews.orderBy('createdAt').reverse().limit(6).toArray(),
+      []
+    ) ?? [];
 
   const accordionSections = [
     {
@@ -116,6 +127,85 @@ export const ExploreFooter = ({ showAccordions = true }) => {
 
   return (
     <div className="w-full bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
+      {/* Genuine Verified Customer Reviews (stored in Dexie IndexedDB v2) */}
+      <section
+        id="reviews"
+        aria-label="Verified customer reviews"
+        className="border-t border-slate-100 bg-white px-4 py-12 dark:border-white/[0.06] dark:bg-[#0B0D12] sm:px-6 lg:px-10 xl:px-14"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>100% Genuine Post-Delivery Reviews</span>
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              Customer &amp; Delivery Reviews
+            </h2>
+          </div>
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 tabular-nums text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-[#13161F] dark:text-slate-300">
+            {liveReviews.length} verified review{liveReviews.length === 1 ? '' : 's'} in IndexedDB
+          </span>
+        </div>
+
+        {liveReviews.length === 0 ? (
+          <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center dark:border-white/15 dark:bg-[#13161F]">
+            <p className="text-sm font-bold text-slate-800 dark:text-white">
+              No customer reviews submitted yet
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Complete any order across <strong>crave → Chef Studio → Rider</strong>, then submit your Food &amp; Delivery rating in the Live Order Tracker — it appears here instantly.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {liveReviews.map((review) => (
+              <article
+                key={review.id}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/[0.08] dark:bg-[#13161F]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {review.restaurantName}
+                      </h3>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        by {review.customerName} · {formatTime(review.createdAt)}
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                      Verified
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-bold">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">
+                      Food {review.foodRating}.0
+                      <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2 py-0.5 text-sky-700 dark:text-sky-300">
+                      Delivery {review.deliveryRating}.0
+                      <Star className="h-3 w-3 fill-sky-400 text-sky-400" aria-hidden="true" />
+                    </span>
+                  </div>
+                  {review.comment ? (
+                    <p className="mt-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                      “{review.comment}”
+                    </p>
+                  ) : null}
+                </div>
+                {review.dishSummary ? (
+                  <p className="mt-3 truncate border-t border-slate-200/70 pt-2 text-[10px] font-medium text-slate-500 dark:border-white/[0.06] dark:text-slate-400">
+                    Ordered: {review.dishSummary}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Explore options near me accordions */}
       {showAccordions ? (
         <section

@@ -142,3 +142,35 @@ export const reverseGeocodeCoords = async (lat, lng, timeoutMs = 6500) => {
     window.clearTimeout(timerId);
   }
 };
+
+/**
+ * Resolves geographic [lat, lng] coordinates for a restaurant listing.
+ */
+export const getRestaurantCoords = (restaurant) => {
+  if (!restaurant) return DEFAULT_PICKUP;
+  if (Number.isFinite(restaurant.lat) && Number.isFinite(restaurant.lng)) {
+    return [restaurant.lat, restaurant.lng];
+  }
+  const haystack = `${restaurant.address || ''} ${restaurant.name || ''}`;
+  return resolveKolkataCoords(haystack, DEFAULT_PICKUP);
+};
+
+/**
+ * Attaches real Haversine distance (km) from the user's GPS / zone point
+ * and sorts restaurants nearest-first.
+ */
+export const rankRestaurantsByNearest = (restaurants = [], originCoords = null) => {
+  if (!originCoords || !Array.isArray(originCoords) || originCoords.length !== 2) {
+    return restaurants;
+  }
+  return [...restaurants]
+    .map((rest) => {
+      const coords = getRestaurantCoords(rest);
+      const liveDistanceKm = calculateHaversineKm(originCoords, coords);
+      return { ...rest, liveDistanceKm };
+    })
+    .sort((a, b) => {
+      if (a.isOpen !== b.isOpen) return a.isOpen ? -1 : 1;
+      return a.liveDistanceKm - b.liveDistanceKm;
+    });
+};

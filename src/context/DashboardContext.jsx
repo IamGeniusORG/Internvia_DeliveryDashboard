@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, seedFleetDbIfEmpty } from '@/db/fleetDb';
+import { db, savePartnerProfile, seedFleetDbIfEmpty } from '@/db/fleetDb';
 import { DEFAULT_RIDER_SETTINGS } from '@/domain/profit';
 import { checkCodLimit } from '@/domain/cod';
 import {
@@ -1012,6 +1012,7 @@ export const DashboardProvider = ({ children }) => {
       const newOrder = {
         id: orderId,
         idempotencyKey: idempotencyKey || `${orderId}-${Date.now()}`,
+        restaurantId: cart.restaurantId,
         restaurantName: cart.restaurantName,
         pickupAddress: cart.restaurantAddress || restaurant?.address || 'Kolkata Hub',
         customerName: customerName.trim() || user?.name || 'Guest Diner',
@@ -1214,9 +1215,61 @@ export const DashboardProvider = ({ children }) => {
   const loginUser = useCallback(
     (profile) => {
       setUser(profile);
+      if (profile.role === 'chef') {
+        setAppMode(APP_MODES.CHEF);
+        pushToast(
+          'Chef Studio unlocked!',
+          `Welcome ${profile.name} — managing ${profile.restaurantName || 'your kitchen'}.`,
+          'success'
+        );
+        return;
+      }
+      if (profile.role === 'rider') {
+        setAppMode(APP_MODES.FLEETPULSE_HUB);
+        setActiveStaffRole('delivery');
+        pushToast(
+          'Welcome to FleetPulse!',
+          `Pick your preferred restaurant & shift (${profile.name}).`,
+          'success'
+        );
+        return;
+      }
       pushToast('Welcome!', `Signed in as ${profile.name}.`, 'success');
     },
-    [pushToast]
+    [pushToast, setAppMode, setActiveStaffRole]
+  );
+
+  const updatePartnerAssignment = useCallback(
+    async ({ restaurantId, restaurantName, zone, workType, dailyHours, shifts }) => {
+      const updatedProfile = {
+        ...(user ?? {
+          id: `rider-${Date.now()}`,
+          role: 'rider',
+          name: 'Rider Partner',
+          email: '',
+        }),
+        role: 'rider',
+        restaurantId,
+        restaurantName,
+        zone: zone || user?.zone || 'Salt Lake & New Town',
+        workType: workType || 'full_time',
+        dailyHours: Number(dailyHours) || 8,
+        shifts: Array.isArray(shifts) ? shifts : [],
+      };
+      setUser(updatedProfile);
+      try {
+        await savePartnerProfile(updatedProfile);
+      } catch {
+        // Non-fatal in private browsing
+      }
+      pushToast(
+        'Restaurant & shift updated!',
+        `${restaurantName} · ${workType === 'part_time' ? 'Part-Time' : 'Full-Time'} (${updatedProfile.dailyHours} hrs/day).`,
+        'success'
+      );
+      return updatedProfile;
+    },
+    [user, pushToast]
   );
 
   const logoutUser = useCallback(() => {
@@ -1554,6 +1607,7 @@ export const DashboardProvider = ({ children }) => {
       resetDemoData,
       dismissToast,
       loginUser,
+      updatePartnerAssignment,
       logoutUser,
     }),
     [
@@ -1643,6 +1697,7 @@ export const DashboardProvider = ({ children }) => {
       resetDemoData,
       dismissToast,
       loginUser,
+      updatePartnerAssignment,
       logoutUser,
     ]
   );

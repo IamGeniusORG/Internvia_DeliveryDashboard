@@ -41,6 +41,8 @@ export const CartDrawer = ({
   const [couponError, setCouponError] = useState('');
   const [tip, setTip] = useState(20);
   const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [upiId, setUpiId] = useState('');
+  const [cardLast4, setCardLast4] = useState('');
   const [customerName, setCustomerName] = useState(user?.name ?? '');
   const [dropoffAddress, setDropoffAddress] = useState(
     `Block B, ${selectedZone.name}`
@@ -170,7 +172,15 @@ export const CartDrawer = ({
               <div className="mt-3 flex justify-between border-t border-slate-100 pt-2 font-bold dark:border-white/[0.08]">
                 <span className="dark:text-slate-300">ETA</span>
                 <span className="text-emerald-700 dark:text-emerald-400">
-                  {placedOrder.estimatedMins} mins
+                  ~{placedOrder.estimatedMins} mins
+                </span>
+              </div>
+              <div className="mt-1.5 flex justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>Payment ({String(placedOrder.paymentMethod || 'upi').toUpperCase()})</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                  {placedOrder.paymentMethod === 'cod'
+                    ? 'Due on Delivery'
+                    : `Sandbox OK · ${placedOrder.idempotencyKey?.slice(-6).toUpperCase() || 'VERIFIED'}`}
                 </span>
               </div>
             </div>
@@ -400,6 +410,39 @@ export const CartDrawer = ({
                     );
                   })}
                 </div>
+                {paymentMethod === 'upi' ? (
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="UPI ID (e.g. name@oksbi) · Sandbox mode"
+                      className="min-h-[40px] w-full rounded-xl border border-emerald-300/60 bg-emerald-50/40 px-3 text-base text-slate-900 outline-none focus:border-emerald-500 dark:border-emerald-500/30 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 sm:text-xs"
+                    />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Sandbox checkout — no real money charged. Instant receipt generated.
+                    </p>
+                  </div>
+                ) : paymentMethod === 'card' ? (
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={cardLast4}
+                      onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="Card last 4 digits (demo) e.g. 4242"
+                      className="min-h-[40px] w-full rounded-xl border border-sky-300/60 bg-sky-50/40 px-3 text-base text-slate-900 outline-none focus:border-sky-500 dark:border-sky-500/30 dark:bg-[#1B1F2B] dark:text-white dark:placeholder:text-slate-500 sm:text-xs"
+                    />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Test gateway — never enter a real card number.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-amber-300/50 bg-amber-50/60 px-3 py-2 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    Pay cash at the doorstep. Automatically guarded by the Rider&apos;s COD Float Limit &amp; Change Calculator.
+                  </p>
+                )}
 
                 <input
                   type="text"

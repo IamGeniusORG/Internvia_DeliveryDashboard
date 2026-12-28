@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BadgeCheck,
   Bike,
   CheckCircle2,
   ChevronUp,
@@ -8,6 +9,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { saveVerifiedReview } from '@/db/fleetDb';
 import { APP_MODES } from '@/utils/constants';
 import {
   computeOrderEtaMins,
@@ -39,6 +41,9 @@ export const LiveOrderTracker = ({
   const [expanded, setExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [pendingTips, setPendingTips] = useState({});
+  const [foodRatings, setFoodRatings] = useState({});
+  const [reviewComments, setReviewComments] = useState({});
+  const [submittedReviews, setSubmittedReviews] = useState({});
 
   const latestOrder = trackedOrders[0];
   const hasActiveOrder = trackedOrders.some(
@@ -160,7 +165,7 @@ export const LiveOrderTracker = ({
                             ? 'Delivered'
                             : stage === ORDER_STAGES.CANCELLED
                               ? 'Cancelled'
-                              : `${etaMins}m ETA`}
+                              : `~${etaMins}m ETA`}
                         </span>
                         {order.customerPaid ? (
                           <p className="mt-1 tabular-nums text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -228,26 +233,55 @@ export const LiveOrderTracker = ({
                       </div>
                     ) : null}
 
-                    {/* Rate & Tip on Delivery (adds live to Rider earnings!) */}
+                    {/* Post-Delivery Dual Rating & Verified Review (persists into Dexie v2 reviews!) */}
                     {stage === ORDER_STAGES.DELIVERED ? (
-                      <div className="mt-3 space-y-2 rounded-xl bg-emerald-50 p-3 dark:border dark:border-emerald-500/25 dark:bg-[#0B2920]/70">
+                      <div className="mt-3 space-y-2.5 rounded-xl bg-emerald-50 p-3.5 dark:border dark:border-emerald-500/25 dark:bg-[#0B2920]/70">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                            Rate &amp; Tip your rider:
+                            Delivery rating (Rider):
                           </span>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-0.5">
                             {[1, 2, 3, 4, 5].map((star) => (
                               <button
                                 key={star}
                                 type="button"
                                 onClick={() => onRateOrder(order.id, star, selectedTip)}
-                                aria-label={`Rate ${star} stars`}
+                                aria-label={`Rate delivery ${star} stars`}
                                 className="p-0.5 transition-transform hover:scale-110"
                               >
                                 <Star
                                   className={`h-5 w-5 ${
                                     (order.rating ?? 0) >= star
                                       ? 'fill-amber-400 text-amber-400'
+                                      : 'text-slate-300 dark:text-slate-600'
+                                  }`}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                            Food rating ({order.restaurantName}):
+                          </span>
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() =>
+                                  setFoodRatings((prev) => ({
+                                    ...prev,
+                                    [order.id]: star,
+                                  }))
+                                }
+                                aria-label={`Rate food ${star} stars`}
+                                className="p-0.5 transition-transform hover:scale-110"
+                              >
+                                <Star
+                                  className={`h-5 w-5 ${
+                                    (foodRatings[order.id] ?? order.rating ?? 5) >= star
+                                      ? 'fill-emerald-400 text-emerald-400'
                                       : 'text-slate-300 dark:text-slate-600'
                                   }`}
                                 />
@@ -279,6 +313,56 @@ export const LiveOrderTracker = ({
                             </button>
                           ))}
                         </div>
+                        {submittedReviews[order.id] ? (
+                          <p className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-200">
+                            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            Verified review published to Footer Reviews!
+                          </p>
+                        ) : (
+                          <div className="space-y-2 pt-1">
+                            <textarea
+                              rows={2}
+                              value={reviewComments[order.id] ?? ''}
+                              onChange={(e) =>
+                                setReviewComments((prev) => ({
+                                  ...prev,
+                                  [order.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={`Share an honest review for ${order.restaurantName}…`}
+                              className="w-full resize-none rounded-xl border border-emerald-300/70 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-emerald-500 dark:border-emerald-500/30 dark:bg-[#13161F] dark:text-white dark:placeholder:text-slate-500 sm:text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const delivStars = order.rating || 5;
+                                const foodStars = foodRatings[order.id] ?? delivStars;
+                                onRateOrder(order.id, delivStars, selectedTip);
+                                try {
+                                  await saveVerifiedReview({
+                                    orderId: order.id,
+                                    restaurantId: order.restaurantId || order.restaurantName,
+                                    restaurantName: order.restaurantName,
+                                    customerName: order.customerName || 'Verified Diner',
+                                    dishSummary: order.orderSummary || `${order.itemsCount} items`,
+                                    foodRating: foodStars,
+                                    deliveryRating: delivStars,
+                                    comment: reviewComments[order.id] ?? '',
+                                  });
+                                } catch {
+                                  // Ignore IndexedDB quota/privacy error
+                                }
+                                setSubmittedReviews((prev) => ({
+                                  ...prev,
+                                  [order.id]: true,
+                                }));
+                              }}
+                              className="min-h-[38px] w-full rounded-xl bg-emerald-700 text-xs font-extrabold text-white transition-colors hover:bg-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+                            >
+                              Publish Verified Review →
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ) : stage !== ORDER_STAGES.CANCELLED ? (
                       <button

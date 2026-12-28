@@ -16,16 +16,14 @@ const ZOMATO_COLLECTIONS = [
   {
     id: 'insta-worthy',
     label: 'Insta-worthy spots',
-    placesCount: 14,
-    image: '/images/hero-pasta.jpg',
-    minRating: 4.3,
+    image: '/images/dish-pasta.jpg',
+    minRating: 4.5,
     offersOnly: false,
     pureVeg: false,
   },
   {
     id: 'must-visit-cafes',
     label: 'Must visit cafes',
-    placesCount: 9,
     image: '/images/dish-pancake.jpg',
     minRating: 0,
     offersOnly: false,
@@ -34,8 +32,7 @@ const ZOMATO_COLLECTIONS = [
   {
     id: 'best-pubs-bars',
     label: 'Best pubs & bars',
-    placesCount: 11,
-    image: '/images/hero-sushi.jpg',
+    image: '/images/dish-sushi.jpg',
     minRating: 4.2,
     offersOnly: true,
     pureVeg: false,
@@ -43,9 +40,8 @@ const ZOMATO_COLLECTIONS = [
   {
     id: 'heritage-dining',
     label: 'Fine heritage dining',
-    placesCount: 12,
     image: '/images/dish-mutton-biryani.jpg',
-    minRating: 4.4,
+    minRating: 4.6,
     offersOnly: false,
     pureVeg: false,
   },
@@ -56,72 +52,91 @@ const GUESTLIST_SLOTS = ['9:30 PM', '10:30 PM', '11:30 PM', '12:30 AM'];
 
 export const CollectionsSection = ({
   zoneShort,
+  restaurants = [],
+  storeTab = 'Dining Out',
   activeId,
   onSelect,
   onResetAll,
-}) => (
-  <section className="w-full px-4 pt-6 sm:px-6 lg:px-10 xl:px-14">
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-          Collections
-        </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-          Explore curated lists of top restaurants, cafes, pubs, and bars in{' '}
-          {zoneShort}, based on trends
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onResetAll}
-        className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand hover:underline dark:text-rose-400 sm:text-sm"
-      >
-        <span>All collections in {zoneShort}</span>
-        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
+}) => {
+  const modeRestaurants = restaurants.filter((rest) =>
+    Array.isArray(rest.categories) ? rest.categories.includes(storeTab) : true
+  );
 
-    <div className="no-scrollbar mt-5 grid grid-flow-col auto-cols-[72%] gap-3.5 overflow-x-auto pb-2 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4">
-      {ZOMATO_COLLECTIONS.map((col) => {
-        const active = activeId === col.id;
-        return (
-          <motion.button
-            key={col.id}
-            type="button"
-            whileHover={{ y: -4 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onSelect(col)}
-            className={`group relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-slate-900 text-left shadow-md transition-all sm:aspect-[3/3.6] ${
-              active
-                ? 'ring-2 ring-brand ring-offset-2 dark:ring-offset-[#0B0D12]'
-                : 'ring-1 ring-white/10'
-            }`}
-          >
-            <img
-              src={col.image}
-              alt={col.label}
-              loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
-            <div
-              className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent"
-              aria-hidden="true"
-            />
-            <div className="absolute inset-x-0 bottom-0 p-4 text-white">
-              <p className="font-display text-lg font-bold leading-tight drop-shadow-sm">
-                {col.label}
-              </p>
-              <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-white/90">
-                <span className="tabular-nums">{col.placesCount} Places</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </p>
-            </div>
-          </motion.button>
-        );
-      })}
-    </div>
-  </section>
-);
+  return (
+    <section className="w-full px-4 pt-6 sm:px-6 lg:px-10 xl:px-14">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+            Collections
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+            Explore curated lists of top restaurants, cafes, pubs, and bars in{' '}
+            {zoneShort}, based on live catalog
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onResetAll}
+          className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand hover:underline dark:text-rose-400 sm:text-sm"
+        >
+          <span>All collections in {zoneShort}</span>
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="no-scrollbar mt-5 grid grid-flow-col auto-cols-[72%] gap-3.5 overflow-x-auto pb-2 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4">
+        {ZOMATO_COLLECTIONS.map((col) => {
+          const active = activeId === col.id;
+          const liveCount = modeRestaurants.filter((rest) => {
+            if (col.minRating > 0 && rest.rating < col.minRating) return false;
+            if (col.pureVeg && !rest.isPureVeg) return false;
+            if (col.offersOnly && !rest.offerTag) return false;
+            return true;
+          }).length;
+          return (
+            <motion.button
+              key={col.id}
+              type="button"
+              whileHover={{ y: -4 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => onSelect(col)}
+              className={`group relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-slate-900 text-left shadow-md transition-all sm:aspect-[3/3.6] ${
+                active
+                  ? 'ring-2 ring-brand ring-offset-2 dark:ring-offset-[#0B0D12]'
+                  : 'ring-1 ring-white/10'
+              }`}
+            >
+              <img
+                src={col.image}
+                alt={col.label}
+                loading="lazy"
+                onError={(event) => {
+                  event.currentTarget.src = '/images/dish-biryani.jpg';
+                }}
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+              <div
+                className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent"
+                aria-hidden="true"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                <p className="font-display text-lg font-bold leading-tight drop-shadow-sm">
+                  {col.label}
+                </p>
+                <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-white/90">
+                  <span className="tabular-nums">
+                    {liveCount} {liveCount === 1 ? 'Place' : 'Places'}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </p>
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
 
 export const DiningCashbackBanner = ({ isNightlife, savedCount, onExplore }) => (
   <div className="mt-5 flex w-full flex-col items-start justify-between gap-4 overflow-hidden rounded-3xl border border-indigo-400/25 bg-gradient-to-r from-[#2D1460] via-[#4C1D95] to-[#1E1B4B] p-5 text-white shadow-xl shadow-indigo-950/35 sm:flex-row sm:items-center sm:px-8 sm:py-6">

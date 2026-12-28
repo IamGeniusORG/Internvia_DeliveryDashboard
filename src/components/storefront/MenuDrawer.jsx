@@ -1,28 +1,37 @@
 import { useMemo, useState } from 'react';
 import {
   Clock,
+  MapPin,
   Minus,
   Plus,
+  Scale,
   Search,
+  Share2,
   ShoppingBag,
   Star,
   Tag,
   X,
 } from 'lucide-react';
+import { findDishAlternatives } from '@/domain/priceCompare';
 import { formatCurrency } from '@/utils/formatters';
 import { BackdropOverlay, SlideDrawer } from '@/components/ui/MotionPrimitives';
 
 export const MenuDrawer = ({
   restaurant,
+  allRestaurants = [],
+  originCoords = null,
   zoneEtaOffset,
   cart,
   onAddItem,
   onUpdateQty,
+  onSwitchRestaurant,
   onOpenCart,
+  onShareDish,
   onClose,
 }) => {
   const [query, setQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
+  const [compareDishId, setCompareDishId] = useState(null);
 
   const eta = Math.max(12, restaurant.baseEtaMins + zoneEtaOffset);
 
@@ -181,6 +190,17 @@ export const MenuDrawer = ({
                           Only {item.maxServings} left
                         </span>
                       ) : null}
+                      {onShareDish ? (
+                        <button
+                          type="button"
+                          onClick={() => onShareDish(restaurant, item)}
+                          aria-label={`Share ${item.name}`}
+                          title={`Share ${item.name}`}
+                          className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:border-brand/50 hover:text-brand dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-400 dark:hover:text-rose-300"
+                        >
+                          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </div>
                     <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
                       {item.name}
@@ -191,6 +211,89 @@ export const MenuDrawer = ({
                     <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {item.desc}
                     </p>
+                    {allRestaurants.length > 1 ? (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCompareDishId((prev) =>
+                              prev === item.id ? null : item.id
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                            compareDishId === item.id
+                              ? 'border-amber-400 bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-400/60 hover:text-amber-700 dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-300 dark:hover:text-amber-300'
+                          }`}
+                        >
+                          <Scale className="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {compareDishId === item.id
+                              ? 'Hide price compare'
+                              : 'Compare cheapest & nearest'}
+                          </span>
+                        </button>
+                        {compareDishId === item.id ? (() => {
+                          const { family, matches } = findDishAlternatives(
+                            item.name,
+                            allRestaurants,
+                            originCoords
+                          );
+                          return (
+                            <div className="mt-2 space-y-1.5 rounded-xl border border-amber-400/30 bg-amber-50/60 p-2.5 dark:bg-[#171A24]">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                                {matches.length} kitchens serving “{family}”
+                              </p>
+                              {matches.slice(0, 5).map((alt) => (
+                                <div
+                                  key={`${alt.restaurantId}-${alt.dishId}`}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/[0.08] dark:bg-[#11141E]"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span className="truncate font-bold text-slate-900 dark:text-white">
+                                        {alt.restaurantName}
+                                      </span>
+                                      {alt.isCheapest ? (
+                                        <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                          CHEAPEST
+                                        </span>
+                                      ) : null}
+                                      {alt.isClosest ? (
+                                        <span className="rounded bg-sky-500/20 px-1 py-0.5 text-[9px] font-extrabold text-sky-700 dark:text-sky-300">
+                                          NEAREST
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="inline-flex items-center gap-1.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                      <span className="truncate">{alt.dishName}</span>
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
+                                        <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
+                                        {alt.distanceKm} km
+                                      </span>
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    <span className="tabular-nums font-extrabold text-slate-900 dark:text-white">
+                                      {formatCurrency(alt.price)}
+                                    </span>
+                                    {alt.restaurantId !== restaurant.id && onSwitchRestaurant ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onSwitchRestaurant(alt.restaurantId)}
+                                        className="rounded-md bg-brand px-2 py-1 text-[9px] font-bold text-white hover:bg-brand-hover"
+                                      >
+                                        Switch
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })() : null}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="flex shrink-0 flex-col items-center gap-2">

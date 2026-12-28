@@ -6,6 +6,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  Share2,
   Star,
   User,
   X,
@@ -23,6 +24,7 @@ export const ProfileDrawer = ({
   liveLocation,
   onSelectRestaurant,
   onToggleFavorite,
+  onShareRestaurant,
   onSwitchMode,
   onLogout,
   onOpenAuth,
@@ -203,6 +205,17 @@ export const ProfileDrawer = ({
                         {rest.cuisines.join(', ')}
                       </p>
                     </button>
+                    {onShareRestaurant ? (
+                      <button
+                        type="button"
+                        onClick={() => onShareRestaurant(rest)}
+                        aria-label={`Share ${rest.name}`}
+                        title={`Share ${rest.name}`}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-brand/50 hover:text-brand dark:border-white/10 dark:bg-[#1B1F2B] dark:text-slate-300 dark:hover:text-rose-300"
+                      >
+                        <Share2 className="h-4 w-4" />
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => onToggleFavorite(rest.id)}

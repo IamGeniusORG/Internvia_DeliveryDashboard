@@ -29,6 +29,7 @@ import { computeWaitRisk } from '@/domain/waitRisk';
 import { getOrderStockRisk } from '@/domain/inventory';
 import { getZoneById } from '@/domain/zones';
 import { getOrderPayout } from '@/utils/calculations';
+import { APP_MODES } from '@/utils/constants';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import {
   formatCurrency,
@@ -277,6 +278,7 @@ export const OrdersView = () => {
     activeStaffRole,
     activeRiderId,
     setActiveStaffRole,
+    setAppMode,
     executeWorkflowMove,
     markArrivedAtPickup,
     updateOrderContact,
@@ -811,12 +813,15 @@ export const OrdersView = () => {
             allOrders={orders}
             profitInfo={selectedOrder ? orderInsightsMap.get(selectedOrder.id)?.profitInfo : null}
             waitRisk={selectedOrder ? orderInsightsMap.get(selectedOrder.id)?.waitRisk : null}
+            ingredientsMap={ingredientsMap}
+            recipesList={recipesList}
             cashHeld={cashHeld}
             dailyDepositCap={riderSettings.dailyDepositCap}
             activeRole={activeStaffRole}
             activeRiderId={activeRiderId}
             isOnline={isOnline}
             onMarkArrived={markArrivedAtPickup}
+            onOpenInventory={() => setAppMode(APP_MODES.CHEF)}
             onExecuteMove={executeWorkflowMove}
             onUpdateContact={updateOrderContact}
           />
@@ -851,12 +856,18 @@ export const OrdersView = () => {
                 allOrders={orders}
                 profitInfo={orderInsightsMap.get(selectedOrder.id)?.profitInfo}
                 waitRisk={orderInsightsMap.get(selectedOrder.id)?.waitRisk}
+                ingredientsMap={ingredientsMap}
+                recipesList={recipesList}
                 cashHeld={cashHeld}
                 dailyDepositCap={riderSettings.dailyDepositCap}
                 activeRole={activeStaffRole}
                 activeRiderId={activeRiderId}
                 isOnline={isOnline}
                 onMarkArrived={markArrivedAtPickup}
+                onOpenInventory={() => {
+                  setMobileSheetOpen(false);
+                  setAppMode(APP_MODES.CHEF);
+                }}
                 onExecuteMove={executeWorkflowMove}
                 onUpdateContact={updateOrderContact}
                 onClose={() => setMobileSheetOpen(false)}

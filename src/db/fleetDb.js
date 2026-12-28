@@ -28,6 +28,17 @@ export const createFleetDb = (name = FLEET_DB_NAME) => {
     wait_logs: '++id, orderId, restaurantId, restaurantName, pickedUpAt',
     settings: 'key',
   });
+  database.version(2).stores({
+    ingredients: 'id, name, unit, updatedAt',
+    recipes: 'id, dishId, ingredientId, [dishId+ingredientId]',
+    stock_ledger: '++id, ingredientId, reason, orderId, createdAt',
+    stock_reservations: 'id, orderId, ingredientId, status, createdAt',
+    outbox: '++id, opId, orderId, action, status, clientTimestamp',
+    wait_logs: '++id, orderId, restaurantId, restaurantName, pickedUpAt',
+    settings: 'key',
+    reviews: '++id, orderId, restaurantId, restaurantName, customerName, foodRating, deliveryRating, createdAt',
+    partners: 'id, role, email, restaurantId, createdAt',
+  });
   return database;
 };
 
@@ -202,4 +213,53 @@ export const seedFleetDbIfEmpty = async (targetDb = db) => {
     return seedPromise;
   }
   return runner;
+};
+
+/**
+ * Persists a genuine verified post-delivery customer review into Dexie IndexedDB.
+ */
+export const saveVerifiedReview = async (review, targetDb = db) => {
+  const clean = {
+    orderId: String(review.orderId || ''),
+    restaurantId: String(review.restaurantId || ''),
+    restaurantName: String(review.restaurantName || 'Partner Kitchen'),
+    customerName: String(review.customerName || 'Verified Diner').trim(),
+    dishSummary: String(review.dishSummary || '').trim(),
+    foodRating: Math.min(5, Math.max(1, Number(review.foodRating) || 5)),
+    deliveryRating: Math.min(5, Math.max(1, Number(review.deliveryRating) || 5)),
+    comment: String(review.comment || '').trim(),
+    verified: true,
+    createdAt: review.createdAt || new Date().toISOString(),
+  };
+  const existing = clean.orderId
+    ? await targetDb.reviews.where('orderId').equals(clean.orderId).first()
+    : null;
+  if (existing) {
+    await targetDb.reviews.update(existing.id, clean);
+    return { ...clean, id: existing.id };
+  }
+  const id = await targetDb.reviews.add(clean);
+  return { ...clean, id };
+};
+
+/**
+ * Saves or updates a signed-in Rider / Chef / Customer partner profile in Dexie IndexedDB.
+ */
+export const savePartnerProfile = async (partner, targetDb = db) => {
+  const clean = {
+    id: partner.id || `partner-${Date.now()}`,
+    role: partner.role || 'customer',
+    name: String(partner.name || '').trim(),
+    email: String(partner.email || '').trim().toLowerCase(),
+    phone: String(partner.phone || '').trim(),
+    restaurantId: partner.restaurantId || null,
+    restaurantName: partner.restaurantName ? String(partner.restaurantName).trim() : null,
+    cuisine: partner.cuisine ? String(partner.cuisine).trim() : null,
+    address: partner.address ? String(partner.address).trim() : null,
+    vehicle: partner.vehicle ? String(partner.vehicle).trim() : null,
+    zone: partner.zone ? String(partner.zone).trim() : null,
+    createdAt: partner.createdAt || new Date().toISOString(),
+  };
+  await targetDb.partners.put(clean);
+  return clean;
 };

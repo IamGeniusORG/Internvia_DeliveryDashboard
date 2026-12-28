@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Fuel,
   Navigation,
+  Package,
   Pencil,
   Phone,
   Square,
@@ -28,6 +29,10 @@ import {
   STAGE_LABELS,
 } from '@/shared/orderWorkflow';
 import { checkCodLimit } from '@/domain/cod';
+import {
+  aggregateOrderIngredientNeeds,
+  getAvailableQty,
+} from '@/domain/inventory';
 import { getOrderPayout } from '@/utils/calculations';
 import { getOrderThumbnail } from '@/utils/orderMedia';
 import { formatCurrency, formatTime } from '@/utils/formatters';
@@ -54,12 +59,15 @@ export const OrderInspector = ({
   allOrders = [],
   profitInfo = null,
   waitRisk = null,
+  ingredientsMap = null,
+  recipesList = [],
   cashHeld = 0,
   dailyDepositCap = 2000,
   activeRole = 'delivery',
   activeRiderId = 'rider-tanmay',
   isOnline,
   onMarkArrived,
+  onOpenInventory,
   onExecuteMove,
   onUpdateContact,
   onClose,
@@ -100,6 +108,40 @@ export const OrderInspector = ({
   );
 
   const ridersSorted = useMemo(() => getRiderLoadList(allOrders), [allOrders]);
+
+  const ingredientChecks = useMemo(() => {
+    if (!order || !ingredientsMap || !Array.isArray(recipesList) || recipesList.length === 0) {
+      return [];
+    }
+    const items = (order.lineItems ?? []).map((li) => ({
+      dishId: li.dishId ?? li.id,
+      quantity: li.quantity ?? 1,
+    }));
+    const needs = aggregateOrderIngredientNeeds(items, recipesList);
+    const list = [];
+    for (const [ingredientId, needed] of needs.entries()) {
+      const ing =
+        ingredientsMap instanceof Map
+          ? ingredientsMap.get(ingredientId)
+          : ingredientsMap?.[ingredientId];
+      if (!ing) continue;
+      const available = getAvailableQty(ing);
+      const reserved = Math.max(0, Number(ing.reservedQty || 0));
+      const threshold = Math.max(0, Number(ing.reorderThreshold || 0));
+      const status =
+        available <= 0 ? 'out' : available <= threshold ? 'low' : 'ok';
+      list.push({
+        id: ing.id,
+        name: ing.name,
+        unit: ing.unit,
+        needed,
+        available,
+        reserved,
+        status,
+      });
+    }
+    return list;
+  }, [order, ingredientsMap, recipesList]);
 
   if (!order) return null;
 
@@ -442,6 +484,52 @@ export const OrderInspector = ({
                 Arrived at Pickup
               </button>
             ) : null}
+          </div>
+        ) : null}
+
+        {/* Live Dexie Kitchen Stock Check (links Rider straight to real Inventory Ledger) */}
+        {ingredientChecks.length > 0 && !isDelivered && !isCancelled ? (
+          <div className="rounded-[12px] border border-fp-hairline bg-fp-surface p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Package className="h-4 w-4 text-fp-amber" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-fp-muted">
+                  Live Kitchen Stock Check
+                </span>
+              </div>
+              {onOpenInventory ? (
+                <button
+                  type="button"
+                  onClick={onOpenInventory}
+                  className="text-[11px] font-bold text-fp-amber hover:underline"
+                >
+                  Open Inventory →
+                </button>
+              ) : null}
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {ingredientChecks.map((ing) => (
+                <span
+                  key={ing.id}
+                  title={`Order needs ${ing.needed} ${ing.unit} · ${ing.reserved} ${ing.unit} currently reserved`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 tabular-nums text-[10px] font-bold ${
+                    ing.status === 'out'
+                      ? 'border-fp-crimson/45 bg-fp-crimson-tint text-fp-on-crimson-tint'
+                      : ing.status === 'low'
+                        ? 'border-fp-amber/45 bg-fp-amber-tint text-fp-on-amber'
+                        : 'border-fp-emerald/30 bg-fp-emerald-tint/60 text-fp-on-emerald'
+                  }`}
+                >
+                  <span>{ing.name}</span>
+                  <span className="opacity-85">
+                    {ing.available} {ing.unit}
+                  </span>
+                  {ing.reserved > 0 ? (
+                    <span className="opacity-70">({ing.reserved} held)</span>
+                  ) : null}
+                </span>
+              ))}
+            </div>
           </div>
         ) : null}
 

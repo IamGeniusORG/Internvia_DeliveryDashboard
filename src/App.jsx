@@ -10,6 +10,7 @@ import { MetricsView } from '@/components/metrics/MetricsView';
 import { LandingView } from '@/components/landing/LandingView';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { ChefView } from '@/components/chef/ChefView';
+import { FleetPulseHubView } from '@/components/fleet/FleetPulseHubView';
 import { ToastContainer } from '@/components/ui/ToastContainer';
 import { ShareCardModal } from '@/components/ui/ShareCardModal';
 import { LaunchSplash } from '@/components/ui/LaunchSplash';
@@ -22,6 +23,7 @@ const DashboardContent = () => {
     const titles = {
       [APP_MODES.LANDING]: 'crave ✦ — Live Food Delivery Ecosystem',
       [APP_MODES.STOREFRONT]: 'crave ✦ — Order Food in Kolkata',
+      [APP_MODES.FLEETPULSE_HUB]: 'FleetPulse ✦ — Partner Restaurants & Shifts',
       [APP_MODES.CHEF]: 'Chef Studio ✦ — Live Kitchen Console',
       [APP_MODES.PARTNER]: 'FleetPulse ✦ — Rider Dispatch Cockpit',
     };
@@ -50,6 +52,10 @@ const DashboardContent = () => {
         ) : appMode === APP_MODES.STOREFRONT ? (
           <PageTransition key="storefront">
             <StorefrontView />
+          </PageTransition>
+        ) : appMode === APP_MODES.FLEETPULSE_HUB ? (
+          <PageTransition key="fleetpulse_hub">
+            <FleetPulseHubView />
           </PageTransition>
         ) : appMode === APP_MODES.CHEF ? (
           <PageTransition key="chef">

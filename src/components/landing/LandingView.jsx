@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Bike,
   CalendarClock,
   ChefHat,
+  ChevronLeft,
   ChevronRight,
   ChevronsDown,
   Gift,
@@ -21,7 +22,8 @@ import {
   UtensilsCrossed,
   Zap,
 } from 'lucide-react';
-import { INSPIRATION_DISHES, RESTAURANTS } from '@/data/restaurants';
+import { INSPIRATION_DISHES } from '@/data/restaurants';
+import { computeMaxServings } from '@/domain/inventory';
 import { APP_MODES } from '@/utils/constants';
 import { useDashboard } from '@/hooks/useDashboard';
 import { RevealBlock } from '@/components/ui/MotionPrimitives';
@@ -36,10 +38,13 @@ const HERO_INTERVAL_MS = 3800;
 const FEATURED_HERO_DISHES = [
   {
     id: 'biryani',
+    restaurantId: 'rest-arsalan',
+    dishId: 'ar-1',
     name: 'Kolkata Chicken Biryani',
     place: 'Arsalan Royal Kitchen',
-    price: '₹320',
-    rating: '4.5',
+    cuisine: 'Mughlai',
+    price: 320,
+    rating: 4.5,
     eta: '32 min',
     image: '/images/dish-biryani.jpg',
     bgImage: '/images/hero-biryani.jpg',
@@ -48,10 +53,13 @@ const FEATURED_HERO_DISHES = [
   },
   {
     id: 'pizza',
+    restaurantId: 'rest-nypf',
+    dishId: 'ny-1',
     name: 'Wood-Fired Pepperoni',
     place: 'NY Pizza Factory',
-    price: '₹420',
-    rating: '4.3',
+    cuisine: 'Italian',
+    price: 420,
+    rating: 4.3,
     eta: '24 min',
     image: '/images/dish-pizza.jpg',
     bgImage: '/images/hero-pizza.jpg',
@@ -60,10 +68,13 @@ const FEATURED_HERO_DISHES = [
   },
   {
     id: 'burger',
+    restaurantId: 'rest-burger',
+    dishId: 'sb-1',
     name: 'Double Cheddar Smash',
     place: 'Smash & Stack Co.',
-    price: '₹279',
-    rating: '4.5',
+    cuisine: 'American',
+    price: 279,
+    rating: 4.5,
     eta: '21 min',
     image: '/images/dish-burger.jpg',
     bgImage: '/images/hero-burger.jpg',
@@ -72,10 +83,13 @@ const FEATURED_HERO_DISHES = [
   },
   {
     id: 'momos',
+    restaurantId: 'rest-momo',
+    dishId: 'mm-1',
     name: 'Steamed Himalayan Momos',
     place: 'Momo I Am',
-    price: '₹185',
-    rating: '4.6',
+    cuisine: 'Tibetan',
+    price: 185,
+    rating: 4.6,
     eta: '22 min',
     image: '/images/dish-momos.jpg',
     bgImage: '/images/hero-momos.jpg',
@@ -83,37 +97,123 @@ const FEATURED_HERO_DISHES = [
     tag: 'Hot Pick',
   },
   {
-    id: 'fried rice',
-    name: 'Schezwan Wok Fried Rice',
+    id: 'noodles',
+    restaurantId: 'rest-chow',
+    dishId: 'cw-2',
+    name: 'Hakka Street Wok Noodles',
     place: 'Chow & Wok Express',
-    price: '₹220',
-    rating: '4.2',
+    cuisine: 'Chinese',
+    price: 210,
+    rating: 4.2,
     eta: '25 min',
     image: '/images/dish-friedrice.jpg',
-    bgImage: '/images/dish-friedrice.jpg',
-    bgGradient: 'from-[#1a1410] via-[#2b1f14] to-[#0d0a08]',
+    bgImage: '/images/hero-noodles.jpg',
+    bgGradient: 'from-[#1a1815] via-[#302016] to-[#0f0c0a]',
+    tag: 'Wok Special',
+  },
+  {
+    id: 'dessert',
+    restaurantId: 'rest-flurys',
+    dishId: 'fl-1',
+    name: 'Dark Truffle Ganache',
+    place: 'Flurys Park Street Bakery',
+    cuisine: 'Bakery',
+    price: 230,
+    rating: 4.8,
+    eta: '20 min',
+    image: '/images/dish-brownie.jpg',
+    bgImage: '/images/hero-cake.jpg',
+    bgGradient: 'from-[#23100d] via-[#3b1b13] to-[#120907]',
+    tag: '4.8 ★ Icon',
+  },
+  {
+    id: 'paneer',
+    restaurantId: 'rest-paneer',
+    dishId: 'ch-2',
+    name: 'Punjabi Chole Bhature',
+    place: 'Copper Handi Dhaba',
+    cuisine: 'North Indian',
+    price: 195,
+    rating: 4.5,
+    eta: '24 min',
+    image: '/images/dish-paneer.jpg',
+    bgImage: '/images/hero-chole.jpg',
+    bgGradient: 'from-[#2d1a0d] via-[#4a2b12] to-[#140d07]',
+    tag: 'Classic',
+  },
+  {
+    id: 'ramen',
+    restaurantId: 'rest-kyoto-ramen',
+    dishId: 'kr-1',
+    name: 'Signature Tonkotsu Ramen',
+    place: 'Kyoto Ramen Bar',
+    cuisine: 'Japanese',
+    price: 440,
+    rating: 4.8,
+    eta: '26 min',
+    image: '/images/dish-jp-ramen.jpg',
+    bgImage: '/images/dish-jp-ramen.jpg',
+    bgGradient: 'from-[#170f10] via-[#2c191a] to-[#0b0708]',
+    darkStudio: true,
+    tag: 'Chef Craft',
+  },
+  {
+    id: 'sushi',
+    restaurantId: 'rest-sushi',
+    dishId: 'sz-1',
+    name: 'Assorted Sushi Platter',
+    place: 'Sakura Zen Kitchen',
+    cuisine: 'Japanese',
+    price: 540,
+    rating: 4.7,
+    eta: '29 min',
+    image: '/images/dish-sushi.jpg',
+    bgImage: '/images/dish-sushi.jpg',
+    bgGradient: 'from-[#0d1117] via-[#1c2330] to-[#07090d]',
+    darkStudio: true,
+    tag: 'Fresh Catch',
+  },
+  {
+    id: 'dosa',
+    restaurantId: 'rest-dakshin',
+    dishId: 'ds-1',
+    name: 'Mysore Masala Dosa',
+    place: 'Dakshin Spice Cafe',
+    cuisine: 'South Indian',
+    price: 185,
+    rating: 4.7,
+    eta: '22 min',
+    image: '/images/dish-dosa.jpg',
+    bgImage: '/images/dish-dosa.jpg',
+    bgGradient: 'from-[#1c1608] via-[#34280e] to-[#0c0a04]',
+    darkStudio: true,
+    tag: 'Pure Veg',
+  },
+  {
+    id: 'dim sum',
+    restaurantId: 'rest-dimsum',
+    dishId: 'cd-1',
+    name: 'Har Gow & Siu Mai Basket',
+    place: 'Canton Dim Sum House',
+    cuisine: 'Cantonese',
+    price: 325,
+    rating: 4.7,
+    eta: '24 min',
+    image: '/images/dish-dimsum.jpg',
+    bgImage: '/images/dish-dimsum.jpg',
+    bgGradient: 'from-[#1b100e] via-[#331a16] to-[#0e0807]',
     darkStudio: true,
     tag: 'Trending',
   },
   {
-    id: 'waffle',
-    name: 'Belgian Chocolate Waffle',
-    place: 'Belgian Waffle Studio',
-    price: '₹215',
-    rating: '4.7',
-    eta: '18 min',
-    image: '/images/dish-dessert.jpg',
-    bgImage: '/images/dish-dessert.jpg',
-    bgGradient: 'from-[#23100d] via-[#3b1b13] to-[#120907]',
-    darkStudio: true,
-    tag: 'Sweet Deal',
-  },
-  {
     id: 'pasta',
+    restaurantId: 'rest-pasta',
+    dishId: 'bn-1',
     name: 'Penne Arrabbiata Basil',
     place: 'Bella Napoli Trattoria',
-    price: '₹310',
-    rating: '4.6',
+    cuisine: 'Italian',
+    price: 310,
+    rating: 4.6,
     eta: '25 min',
     image: '/images/dish-pasta.jpg',
     bgImage: '/images/dish-pasta.jpg',
@@ -122,12 +222,31 @@ const FEATURED_HERO_DISHES = [
     tag: 'Chef Special',
   },
   {
+    id: 'tacos',
+    restaurantId: 'rest-elcamino',
+    dishId: 'ec-1',
+    name: 'Chipotle Enchilada Bake',
+    place: 'El Camino Taqueria',
+    cuisine: 'Mexican',
+    price: 335,
+    rating: 4.5,
+    eta: '27 min',
+    image: '/images/dish-tacos.jpg',
+    bgImage: '/images/dish-tacos.jpg',
+    bgGradient: 'from-[#22120a] via-[#3a1d10] to-[#100805]',
+    darkStudio: true,
+    tag: 'Spicy Hit',
+  },
+  {
     id: 'thali',
-    name: 'Royal Bengali Thali',
-    place: 'Kasturi Bengali Cuisine',
-    price: '₹265',
-    rating: '4.6',
-    eta: '26 min',
+    restaurantId: 'rest-6bp',
+    dishId: 'bh-1',
+    name: 'Maharaja Bengali Thali',
+    place: 'Ballygunge Heritage Kitchen',
+    cuisine: 'Bengali',
+    price: 330,
+    rating: 4.6,
+    eta: '28 min',
     image: '/images/dish-thali.jpg',
     bgImage: '/images/dish-thali.jpg',
     bgGradient: 'from-[#241a0d] via-[#3b2912] to-[#100c07]',
@@ -197,6 +316,9 @@ export const LandingView = () => {
     setAppMode,
     openStorefrontWithPreset,
     orders,
+    restaurants,
+    ingredientsMap,
+    recipesList,
     earningsSummary,
     isOnline,
     user,
@@ -205,8 +327,34 @@ export const LandingView = () => {
   } = useDashboard();
 
   const [dishIndex, setDishIndex] = useState(getInitialHeroDishIndex);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [pendingDish, setPendingDish] = useState(null);
+  const [showSignIn, setShowSignIn] = useState(false);
   const [isHeroScrolled, setIsHeroScrolled] = useState(false);
+
+  // Hydrate every hero slide with live restaurant price, rating, ETA & real Dexie Auto-86 stock
+  const liveHeroDishes = useMemo(() => {
+    return FEATURED_HERO_DISHES.map((slide) => {
+      const rest = restaurants.find((r) => r.id === slide.restaurantId);
+      const dish = rest?.menu?.find((m) => m.id === slide.dishId);
+      const stock = dish
+        ? computeMaxServings(dish.id, ingredientsMap, recipesList)
+        : { isAuto86: false, maxServings: Infinity };
+      return {
+        ...slide,
+        place: rest?.name ?? slide.place,
+        priceText: `₹${dish?.price ?? slide.price}`,
+        ratingText: (rest?.rating ?? slide.rating).toFixed(1),
+        etaText: rest ? `~${rest.baseEtaMins} min` : `~${slide.eta}`,
+        isAuto86: Boolean(stock.isAuto86),
+        isLowStock:
+          !stock.isAuto86 &&
+          Number.isFinite(stock.maxServings) &&
+          stock.maxServings <= 5,
+        maxServings: stock.maxServings,
+      };
+    });
+  }, [restaurants, ingredientsMap, recipesList]);
 
   useEffect(() => {
     const onScroll = () => setIsHeroScrolled(window.scrollY > 18);
@@ -215,7 +363,7 @@ export const LandingView = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Preload all 8 hero backgrounds + dish thumbnails once for zero-lag synced transitions
+  // Preload all hero backgrounds + dish thumbnails once for zero-lag synced transitions
   useEffect(() => {
     const urls = new Set();
     for (const dish of FEATURED_HERO_DISHES) {
@@ -229,11 +377,12 @@ export const LandingView = () => {
   }, []);
 
   useEffect(() => {
+    if (isHeroPaused) return undefined;
     const id = window.setInterval(() => {
-      setDishIndex((prev) => (prev + 1) % FEATURED_HERO_DISHES.length);
+      setDishIndex((prev) => (prev + 1) % liveHeroDishes.length);
     }, HERO_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [isHeroPaused, liveHeroDishes.length]);
 
   const handleDishOrderClick = (dish) => {
     if (user) {
@@ -243,7 +392,7 @@ export const LandingView = () => {
     setPendingDish(dish);
   };
 
-  const activeHeroDish = FEATURED_HERO_DISHES[dishIndex];
+  const activeHeroDish = liveHeroDishes[dishIndex % liveHeroDishes.length];
   const activeBgSlide = {
     id: `bg-${activeHeroDish.id}`,
     image: activeHeroDish.bgImage,
@@ -251,7 +400,11 @@ export const LandingView = () => {
     darkStudio: Boolean(activeHeroDish.darkStudio),
   };
   const liveDeliveredCount = earningsSummary.completedCount;
-  const openRestaurantsCount = RESTAURANTS.filter((rest) => rest.isOpen).length;
+  const openRestaurantsCount = restaurants.filter((rest) => rest.isOpen).length;
+  const totalDishesCount = useMemo(
+    () => restaurants.reduce((sum, rest) => sum + (rest.menu?.length ?? 0), 0),
+    [restaurants]
+  );
 
   return (
     <div id="top" className="theme-page min-h-dvh w-full overflow-x-clip bg-white text-slate-900 dark:bg-[#0B0D12] dark:text-slate-100">
@@ -377,21 +530,10 @@ export const LandingView = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setAppMode(APP_MODES.CHEF)}
-                aria-label="Open Chef Studio"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-100 backdrop-blur-md transition-colors hover:bg-amber-500/30 sm:px-3 sm:text-sm"
+                onClick={() => setShowSignIn(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3.5 text-xs font-bold text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:text-sm"
               >
-                <ChefHat className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden lg:inline">Chef Studio</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAppMode(APP_MODES.PARTNER)}
-                aria-label="Open Rider Portal"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/30 bg-black/35 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/55 sm:px-3 sm:text-sm"
-              >
-                <Bike className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden lg:inline">Rider Portal</span>
+                <span>{user ? user.name.split(' ')[0] : 'Sign in'}</span>
               </button>
             </div>
           </header>
@@ -437,28 +579,45 @@ export const LandingView = () => {
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={() => setAppMode(APP_MODES.CHEF)}
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-amber-300/35 bg-amber-500/20 px-5 text-sm font-bold text-amber-100 backdrop-blur-md hover:bg-amber-500/30"
+                onClick={() => setShowSignIn(true)}
+                className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-white/30 bg-black/40 px-6 text-sm font-bold text-white backdrop-blur-md hover:bg-black/60"
               >
-                <ChefHat className="h-4 w-4" aria-hidden="true" />
-                <span>Chef Studio</span>
-              </motion.button>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => setAppMode(APP_MODES.PARTNER)}
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-white/25 bg-black/40 px-5 text-sm font-semibold text-white backdrop-blur-md hover:bg-black/60"
-              >
-                <Bike className="h-4 w-4" aria-hidden="true" />
-                <span>Rider App</span>
+                <span>Sign in · crave / FleetPulse</span>
               </motion.button>
             </div>
           </motion.div>
 
           {/* Animated circular morphing dish showcase */}
-          <div className="relative flex flex-col items-center justify-center lg:col-span-6">
+          <div
+            className="relative flex flex-col items-center justify-center lg:col-span-6"
+            onMouseEnter={() => setIsHeroPaused(true)}
+            onMouseLeave={() => setIsHeroPaused(false)}
+          >
             <div className="relative flex h-[300px] w-[300px] items-center justify-center sm:h-[400px] sm:w-[400px]">
+              {/* Prev / Next dish stage arrows */}
+              <button
+                type="button"
+                aria-label="Previous dish"
+                onClick={() =>
+                  setDishIndex(
+                    (prev) => (prev - 1 + liveHeroDishes.length) % liveHeroDishes.length
+                  )
+                }
+                className="absolute -left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-colors hover:border-amber-300/60 hover:bg-black/75 sm:-left-5"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next dish"
+                onClick={() =>
+                  setDishIndex((prev) => (prev + 1) % liveHeroDishes.length)
+                }
+                className="absolute -right-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-colors hover:border-amber-300/60 hover:bg-black/75 sm:-right-5"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+
               {/* Rotating dashed orbital ring */}
               <motion.div
                 aria-hidden="true"
@@ -496,10 +655,16 @@ export const LandingView = () => {
                     <img
                       src={activeHeroDish.image}
                       alt={activeHeroDish.name}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-110 ${
+                        activeHeroDish.isAuto86 ? 'grayscale opacity-70' : ''
+                      }`}
                     />
                     <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent pb-4 pt-8 text-xs font-bold text-white opacity-0 transition-opacity group-hover:opacity-100">
-                      {user ? 'Tap to order →' : 'Sign in & order →'}
+                      {activeHeroDish.isAuto86
+                        ? 'Auto-86: Out of Stock'
+                        : user
+                          ? 'Tap to order →'
+                          : 'Sign in & order →'}
                     </span>
                   </motion.button>
                 </AnimatePresence>
@@ -517,13 +682,25 @@ export const LandingView = () => {
                 >
                   <div className="flex items-center gap-1.5 text-xs font-extrabold">
                     <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                    <span className="tabular-nums">{activeHeroDish.rating}</span>
-                    <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand">
-                      {activeHeroDish.tag}
+                    <span className="tabular-nums">{activeHeroDish.ratingText}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        activeHeroDish.isAuto86
+                          ? 'bg-rose-100 text-rose-700'
+                          : activeHeroDish.isLowStock
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-brand-soft text-brand'
+                      }`}
+                    >
+                      {activeHeroDish.isAuto86
+                        ? 'Auto-86'
+                        : activeHeroDish.isLowStock
+                          ? `${activeHeroDish.maxServings} left`
+                          : activeHeroDish.tag}
                     </span>
                   </div>
                   <p className="mt-0.5 tabular-nums text-[11px] font-semibold text-slate-500">
-                    {activeHeroDish.eta} · {activeHeroDish.price}
+                    {activeHeroDish.etaText} · {activeHeroDish.priceText}
                   </p>
                 </motion.div>
               </AnimatePresence>
@@ -536,8 +713,11 @@ export const LandingView = () => {
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 12 }}
                   transition={{ duration: 0.45, ease: EASE_SMOOTH }}
-                  className="absolute bottom-2 left-0 max-w-[210px] rounded-2xl border border-white/20 bg-slate-950/90 px-4 py-2.5 text-left text-white shadow-xl backdrop-blur-md sm:bottom-6 sm:left-0"
+                  className="absolute bottom-2 left-0 max-w-[225px] rounded-2xl border border-white/20 bg-slate-950/90 px-4 py-2.5 text-left text-white shadow-xl backdrop-blur-md sm:bottom-6 sm:left-0"
                 >
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    {activeHeroDish.cuisine} · {dishIndex + 1}/{liveHeroDishes.length}
+                  </p>
                   <p className="truncate text-xs font-extrabold">
                     {activeHeroDish.name}
                   </p>
@@ -548,48 +728,63 @@ export const LandingView = () => {
               </AnimatePresence>
             </div>
 
-            {/* Interactive dish thumbnail buttons — click goes straight to ordering (or Sign-In if signed out!) */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-              {FEATURED_HERO_DISHES.map((dish, idx) => {
-                const isSelected = idx === dishIndex;
-                return (
-                  <button
-                    key={dish.id}
-                    type="button"
-                    onMouseEnter={() => setDishIndex(idx)}
-                    onClick={() => {
-                      setDishIndex(idx);
-                      handleDishOrderClick(dish);
-                    }}
-                    title={
-                      user
-                        ? `Order ${dish.name}`
-                        : `Sign in to order ${dish.name}`
-                    }
-                    aria-label={
-                      user
-                        ? `Order ${dish.name}`
-                        : `Sign in to order ${dish.name}`
-                    }
-                    className={`relative h-11 w-11 overflow-hidden rounded-full border-2 transition-all sm:h-12 sm:w-12 ${
-                      isSelected
-                        ? 'scale-110 border-brand ring-2 ring-white/80'
-                        : 'border-white/30 opacity-70 hover:scale-105 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={dish.image}
-                      alt={dish.name}
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                );
-              })}
+            {/* Close-knit 10 + 4 pyramid dish dock inside hero right column */}
+            <div className="mt-4 w-fit max-w-full rounded-3xl border border-white/15 bg-black/40 px-4 py-3 shadow-[0_14px_34px_rgba(0,0,0,0.45)] backdrop-blur-md">
+              <div className="flex flex-col items-center gap-2">
+                {[liveHeroDishes.slice(0, 10), liveHeroDishes.slice(10)].map(
+                  (row, rowIdx) => (
+                    <div
+                      key={rowIdx}
+                      className="flex flex-wrap items-center justify-center gap-2 sm:flex-nowrap"
+                    >
+                      {row.map((dish) => {
+                        const idx = liveHeroDishes.findIndex((d) => d.id === dish.id);
+                        const isSelected = idx === dishIndex;
+                        return (
+                          <button
+                            key={dish.id}
+                            type="button"
+                            onMouseEnter={() => setDishIndex(idx)}
+                            onClick={() => {
+                              setDishIndex(idx);
+                              handleDishOrderClick(dish);
+                            }}
+                            title={
+                              user
+                                ? `Order ${dish.name} (${dish.cuisine})`
+                                : `Sign in to order ${dish.name}`
+                            }
+                            aria-label={
+                              user
+                                ? `Order ${dish.name}`
+                                : `Sign in to order ${dish.name}`
+                            }
+                            aria-pressed={isSelected}
+                            className={`relative aspect-square h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 transition-all duration-200 focus-visible:outline-none sm:h-11 sm:w-11 ${
+                              isSelected
+                                ? 'z-10 scale-110 border-white ring-[3px] ring-brand shadow-[0_0_16px_rgba(226,55,68,0.65)]'
+                                : 'border-white/30 opacity-75 hover:scale-105 hover:border-white/75 hover:opacity-100'
+                            }`}
+                          >
+                            <img
+                              src={dish.image}
+                              alt={dish.name}
+                              className={`h-full w-full object-cover ${
+                                dish.isAuto86 ? 'grayscale' : ''
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
+                )}
+              </div>
             </div>
-            <p className="mt-2.5 text-[11px] font-medium text-white/65">
-              {user
-                ? 'Tap any dish to order right away →'
-                : 'Hover to preview · Tap any dish to sign in & order'}
+            <p className="mt-2.5 text-[11px] font-medium text-white/75">
+              {isHeroPaused
+                ? 'Paused on preview · Tap any circle to order'
+                : `${liveHeroDishes.length} live dishes rotating · Tap any dish to order`}
             </p>
           </div>
         </div>
@@ -685,10 +880,10 @@ export const LandingView = () => {
             <div className="flex items-center justify-center gap-3 py-4 sm:py-0">
               <div className="text-left">
                 <p className="tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
-                  {INSPIRATION_DISHES.length} live cravings
+                  {totalDishesCount} dishes
                 </p>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  dynamic ETA by zone
+                  {INSPIRATION_DISHES.length} live cuisine tags
                 </p>
               </div>
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-1 dark:ring-rose-500/25">
@@ -896,28 +1091,105 @@ export const LandingView = () => {
         </RevealBlock>
       </section>
 
-      {/* Zomato-style Accordions + Light Footer */}
-      {/* Shared footer */}
+      {/* Why crave × FleetPulse stands out over legacy delivery apps */}
+      <section className="border-t border-slate-100 bg-slate-50 px-4 py-16 dark:border-white/[0.06] dark:bg-[#0E1118] sm:px-8">
+        <RevealBlock className="mx-auto max-w-6xl">
+          <div className="text-center">
+            <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
+              Built Beyond Standard Delivery Clones
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+              What <span className="italic text-brand">crave × FleetPulse</span> gives you that Zomato doesn&apos;t
+            </h2>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                title: 'True Net Profit & Skip Score',
+                legacy: 'Zomato shows gross payout only',
+                ours: 'Deducts real fuel + bike wear + dead return miles and shows live ₹/hr & Accept/Skip verdict.',
+              },
+              {
+                title: 'Cheapest & Nearest Dish Compare',
+                legacy: 'Manual tab-hopping across kitchens',
+                ours: 'One tap on any dish compares every kitchen serving it by lowest price and live GPS distance.',
+              },
+              {
+                title: 'Recipe-Driven Auto-86 Inventory',
+                legacy: 'Manual out-of-stock toggles',
+                ours: 'Dexie.js BOM recipes reserve/commit raw ingredients atomically and auto-pause dependent dishes live.',
+              },
+              {
+                title: 'Unpaid Kitchen-Wait Stopwatch',
+                legacy: 'Hidden prep delays outside kitchens',
+                ours: 'Live arrival timer tracks unpaid waiting and ranks the slowest kitchens inside Rider Metrics.',
+              },
+              {
+                title: 'Offline-First FIFO Outbox',
+                legacy: 'Actions fail in basements & lifts',
+                ours: 'Queues rider actions locally in IndexedDB during weak signal and replays FIFO with conflict isolation.',
+              },
+              {
+                title: 'COD Float Guard & Change Calc',
+                legacy: 'Mental math & surprise lockouts',
+                ours: 'Tracks cash held against daily deposit limit with instant doorstep bill-note change calculation.',
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.08] dark:bg-[#13161F]"
+              >
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-[11px] font-semibold text-rose-600/90 line-through decoration-rose-400/60 dark:text-rose-400/80">
+                  {item.legacy}
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {item.ours}
+                </p>
+              </div>
+            ))}
+          </div>
+        </RevealBlock>
+      </section>
+
+      {/* Shared footer with Genuine Verified Reviews */}
       <ExploreFooter showAccordions />
 
-      {/* Sign-in gate modal when clicking a featured dish while signed out */}
+      {/* Sign-in gate modal (crave vs FleetPulse) */}
       <AnimatePresence>
-        {pendingDish ? (
+        {pendingDish || showSignIn ? (
           <AuthModal
             mode="login"
-            subtitle={`Sign in to continue ordering ${pendingDish.name}`}
-            onContinueAsGuest={() => {
-              const target = pendingDish;
-              setPendingDish(null);
-              openStorefrontWithPreset({ dishFilter: target.id });
-            }}
+            subtitle={
+              pendingDish
+                ? `Sign in to continue ordering ${pendingDish.name}`
+                : 'Choose crave (Customer) or FleetPulse (Rider Partner)'
+            }
+            onContinueAsGuest={
+              pendingDish
+                ? () => {
+                    const target = pendingDish;
+                    setPendingDish(null);
+                    openStorefrontWithPreset({ dishFilter: target.id });
+                  }
+                : null
+            }
             onAuthenticate={(profile) => {
               const target = pendingDish;
               loginUser(profile);
               setPendingDish(null);
-              openStorefrontWithPreset({ dishFilter: target.id });
+              setShowSignIn(false);
+              if (profile.role === 'customer' && target) {
+                openStorefrontWithPreset({ dishFilter: target.id });
+              }
             }}
-            onClose={() => setPendingDish(null)}
+            onClose={() => {
+              setPendingDish(null);
+              setShowSignIn(false);
+            }}
           />
         ) : null}
       </AnimatePresence>

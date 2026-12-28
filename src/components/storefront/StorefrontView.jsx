@@ -4,7 +4,6 @@ import {
   ArrowUp,
   Bell,
   Bike,
-  ChefHat,
   ChevronDown,
   ChevronRight,
   Heart,
@@ -29,6 +28,7 @@ import {
 import { APP_MODES, STORE_TABS } from '@/utils/constants';
 import { calculateCartTotals, filterRestaurants } from '@/utils/cart';
 import { formatCurrency } from '@/utils/formatters';
+import { ZONE_COORDS, rankRestaurantsByNearest } from '@/utils/geo';
 import { useDashboard } from '@/hooks/useDashboard';
 import { AuthModal } from '@/components/storefront/AuthModal';
 import { FilterModal } from '@/components/storefront/FilterModal';
@@ -45,6 +45,7 @@ import {
   QuickPassModal,
   RestaurantSkeletonGrid,
 } from '@/components/storefront/ModeExperience';
+import { FoodShareModal } from '@/components/storefront/FoodShareModal';
 
 const PASSES_STORAGE_KEY = 'internvia_passes_v1';
 
@@ -101,7 +102,6 @@ export const StorefrontView = () => {
     cart,
     user,
     trackedOrders,
-    orderCounts,
     addToCart,
     updateCartItemQty,
     clearCart,
@@ -147,10 +147,33 @@ export const StorefrontView = () => {
   const [outdoorOnly, setOutdoorOnly] = useState(false);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [pubsOnly, setPubsOnly] = useState(false);
+  const [nearestFirst, setNearestFirst] = useState(false);
   const [isTabLoading, setIsTabLoading] = useState(false);
   const [savedPasses, setSavedPasses] = useState(loadSavedPasses);
   const [passTarget, setPassTarget] = useState(null);
+  const [foodShareTarget, setFoodShareTarget] = useState(null);
+  const [likedPrompt, setLikedPrompt] = useState(null);
   const gridRef = useRef(null);
+  const likedTimerRef = useRef(null);
+
+  const handleToggleFavoriteWithPrompt = (restaurant) => {
+    const wasLiked = favorites.includes(restaurant.id);
+    toggleFavorite(restaurant.id);
+    if (likedTimerRef.current) window.clearTimeout(likedTimerRef.current);
+    if (!wasLiked) {
+      setLikedPrompt(restaurant);
+      likedTimerRef.current = window.setTimeout(() => setLikedPrompt(null), 5000);
+    } else if (likedPrompt?.id === restaurant.id) {
+      setLikedPrompt(null);
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (likedTimerRef.current) window.clearTimeout(likedTimerRef.current);
+    },
+    []
+  );
 
   const handleModeSwitch = (nextTab) => {
     if (nextTab === storeTab) return;
@@ -163,9 +186,19 @@ export const StorefrontView = () => {
     window.setTimeout(() => setIsTabLoading(false), 260);
   };
 
+  const activeAreaLabel =
+    liveLocation?.label || selectedZone.name.replace(', Kolkata', '');
+
   const handleCollectionPick = (col) => {
     const nextId = diningCollectionId === col.id ? null : col.id;
     setDiningCollectionId(nextId);
+    // Clear conflicting mode/search pills so every collection always matches its exact live count
+    setOutdoorOnly(false);
+    setOpenNowOnly(false);
+    setPubsOnly(false);
+    setCuisine('All');
+    setDishFilter('');
+    setSearchQuery('');
     if (!nextId) {
       setMinRating(0);
       setPureVeg(false);
@@ -215,6 +248,13 @@ export const StorefrontView = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const userOriginCoords = useMemo(() => {
+    if (liveLocation && Number.isFinite(liveLocation.lat) && Number.isFinite(liveLocation.lng)) {
+      return [liveLocation.lat, liveLocation.lng];
+    }
+    return ZONE_COORDS[selectedZone.id] ?? null;
+  }, [liveLocation, selectedZone.id]);
+
   const visibleRestaurants = useMemo(() => {
     const base = filterRestaurants(restaurants, {
       searchQuery,
@@ -227,12 +267,15 @@ export const StorefrontView = () => {
       sortBy,
       zoneEtaOffset: selectedZone.etaOffset,
     });
-    return base.filter((rest) => {
+    const filtered = base.filter((rest) => {
       if (openNowOnly && !rest.isOpen) return false;
       if (outdoorOnly && rest.rating < 4.2) return false;
       if (pubsOnly && rest.distanceKm > 5 && rest.rating < 4.1) return false;
       return true;
     });
+    return nearestFirst || liveLocation
+      ? rankRestaurantsByNearest(filtered, userOriginCoords)
+      : filtered;
   }, [
     restaurants,
     searchQuery,
@@ -247,6 +290,9 @@ export const StorefrontView = () => {
     openNowOnly,
     outdoorOnly,
     pubsOnly,
+    nearestFirst,
+    liveLocation,
+    userOriginCoords,
   ]);
 
   const cartSummary = useMemo(
@@ -496,30 +542,6 @@ export const StorefrontView = () => {
 
             <button
               type="button"
-              onClick={() => setAppMode(APP_MODES.CHEF)}
-              title="Open Chef Studio"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
-            >
-              <ChefHat className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden xl:inline">Chef</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setAppMode(APP_MODES.PARTNER)}
-              className="relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand dark:border-white/[0.08] dark:bg-[#171B26] dark:text-slate-100 dark:hover:border-brand/45 dark:hover:bg-brand/15 dark:hover:text-rose-300"
-            >
-              <Bike className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Partner</span>
-              {orderCounts.Pending > 0 ? (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 tabular-nums text-[10px] font-bold text-white">
-                  {orderCounts.Pending}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setShowCartDrawer(true)}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-brand-hover"
             >
@@ -626,7 +648,9 @@ export const StorefrontView = () => {
         {storeTab !== STORE_TABS.DELIVERY ? (
           <div className="-mx-4 sm:-mx-6 lg:-mx-10 xl:-mx-14">
             <CollectionsSection
-              zoneShort={selectedZone.name.replace(', Kolkata', '')}
+              zoneShort={activeAreaLabel}
+              restaurants={restaurants}
+              storeTab={storeTab}
               activeId={diningCollectionId}
               onSelect={handleCollectionPick}
               onResetAll={() => {
@@ -637,6 +661,9 @@ export const StorefrontView = () => {
                 setOutdoorOnly(false);
                 setOpenNowOnly(false);
                 setPubsOnly(false);
+                setCuisine('All');
+                setDishFilter('');
+                setSearchQuery('');
               }}
             />
           </div>
@@ -776,6 +803,22 @@ export const StorefrontView = () => {
 
           <button
             type="button"
+            onClick={() => {
+              if (!liveLocation) detectLiveLocation();
+              setNearestFirst((prev) => !prev);
+            }}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+              nearestFirst || liveLocation
+                ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-[#13161F] dark:text-slate-300 dark:hover:bg-[#1B1F2B]'
+            }`}
+          >
+            <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Nearest GPS</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setOffersOnly((prev) => !prev)}
             className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 text-xs font-semibold transition-colors sm:text-sm ${
               offersOnly
@@ -840,7 +883,7 @@ export const StorefrontView = () => {
                     Use code FLAT50 or SAVE100 on your next live order
                   </p>
                   <p className="text-xs font-medium text-white/90">
-                    Tap to view all kitchens with active discounts in {selectedZone.name.replace(', Kolkata', '')}
+                    Tap to view all kitchens with active discounts in {activeAreaLabel}
                   </p>
                 </div>
                 <span className="shrink-0 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-brand shadow-sm">
@@ -985,22 +1028,16 @@ export const StorefrontView = () => {
             {storeTab === STORE_TABS.DINING ? (
               <>
                 Trending dining restaurants in{' '}
-                <span className="italic text-amber-500">
-                  {selectedZone.name.replace(', Kolkata', '')}
-                </span>
+                <span className="italic text-amber-500">{activeAreaLabel}</span>
               </>
             ) : storeTab === STORE_TABS.NIGHTLIFE ? (
               <>
                 Nightlife: Night clubs, pubs and bars in{' '}
-                <span className="italic text-fuchsia-500">
-                  {selectedZone.name.replace(', Kolkata', '')}
-                </span>
+                <span className="italic text-fuchsia-500">{activeAreaLabel}</span>
               </>
             ) : (
               <>
-                <span className="italic text-brand">
-                  {selectedZone.name.replace(', Kolkata', '')}
-                </span>{' '}
+                <span className="italic text-brand">{activeAreaLabel}</span>{' '}
                 Restaurants
               </>
             )}
@@ -1028,7 +1065,13 @@ export const StorefrontView = () => {
             </p>
             <button
               type="button"
-              onClick={clearAllFilters}
+              onClick={() => {
+                clearAllFilters();
+                setDiningCollectionId(null);
+                setOutdoorOnly(false);
+                setOpenNowOnly(false);
+                setPubsOnly(false);
+              }}
               className="mt-4 min-h-[44px] rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-hover"
             >
               Reset filters
@@ -1072,6 +1115,9 @@ export const StorefrontView = () => {
                       src={restaurant.image}
                       alt={restaurant.name}
                       loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.src = '/images/dish-biryani.jpg';
+                      }}
                       className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 ${
                         !restaurant.isOpen ? 'grayscale' : ''
                       }`}
@@ -1081,19 +1127,33 @@ export const StorefrontView = () => {
                         Promoted
                       </span>
                     ) : null}
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggleFavorite(restaurant.id);
-                      }}
-                      aria-label={isFav ? `Remove ${restaurant.name} from favorites` : `Save ${restaurant.name} to favorites`}
-                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-transform hover:scale-110 dark:bg-black/65 dark:text-slate-100 dark:ring-1 dark:ring-white/15"
-                    >
-                      <Heart
-                        className={`h-4 w-4 ${isFav ? 'fill-brand text-brand' : 'text-slate-600 dark:text-slate-200'}`}
-                      />
-                    </button>
+                    <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setFoodShareTarget({ restaurant, dish: null });
+                        }}
+                        aria-label={`Share ${restaurant.name}`}
+                        title={`Share ${restaurant.name}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-transform hover:scale-110 hover:text-brand dark:bg-black/65 dark:text-slate-100 dark:ring-1 dark:ring-white/15 dark:hover:text-amber-300"
+                      >
+                        <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleToggleFavoriteWithPrompt(restaurant);
+                        }}
+                        aria-label={isFav ? `Remove ${restaurant.name} from favorites` : `Save ${restaurant.name} to favorites`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-transform hover:scale-110 dark:bg-black/65 dark:text-slate-100 dark:ring-1 dark:ring-white/15"
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${isFav ? 'fill-brand text-brand' : 'text-slate-600 dark:text-slate-200'}`}
+                        />
+                      </button>
+                    </div>
                     {restaurant.offerTag ? (
                       <span className="absolute bottom-3 left-0 rounded-r-md bg-blue-600 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white shadow-sm">
                         ✦ {restaurant.offerTag}
@@ -1216,6 +1276,50 @@ export const StorefrontView = () => {
         onOpenPartner={setAppMode}
       />
 
+      {/* Quick "Liked! Share with friends" floating invite pill */}
+      <AnimatePresence>
+        {likedPrompt ? (
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            className="safe-bottom fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-rose-400/40 bg-[#13161F]/95 px-4 py-3 text-white shadow-2xl backdrop-blur-xl sm:bottom-6"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Heart className="h-4 w-4 shrink-0 fill-rose-500 text-rose-500" aria-hidden="true" />
+              <p className="truncate text-xs font-semibold">
+                Liked <strong className="text-white">{likedPrompt.name}</strong>!
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFoodShareTarget({ restaurant: likedPrompt, dish: null });
+                setLikedPrompt(null);
+              }}
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-fp-crimson px-3 text-xs font-bold text-white hover:bg-brand-hover"
+            >
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Share Card</span>
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {foodShareTarget ? (
+          <FoodShareModal
+            restaurant={foodShareTarget.restaurant}
+            dish={foodShareTarget.dish}
+            zoneLabel={selectedZone.name}
+            userName={user?.name ?? ''}
+            isFavorite={favorites.includes(foodShareTarget.restaurant.id)}
+            onToggleFavorite={toggleFavorite}
+            onClose={() => setFoodShareTarget(null)}
+          />
+        ) : null}
+      </AnimatePresence>
+
       <AnimatePresence>
         {passTarget ? (
           <QuickPassModal
@@ -1258,10 +1362,14 @@ export const StorefrontView = () => {
         {activeRestaurant ? (
           <MenuDrawer
             restaurant={activeRestaurant}
+            allRestaurants={restaurants}
+            originCoords={userOriginCoords}
             zoneEtaOffset={selectedZone.etaOffset}
             cart={cart}
             onAddItem={addToCart}
             onUpdateQty={updateCartItemQty}
+            onSwitchRestaurant={(restId) => setActiveRestaurantId(restId)}
+            onShareDish={(rest, dish) => setFoodShareTarget({ restaurant: rest, dish })}
             onOpenCart={() => {
               setActiveRestaurantId(null);
               setShowCartDrawer(true);
@@ -1297,6 +1405,10 @@ export const StorefrontView = () => {
             liveLocation={liveLocation}
             onSelectRestaurant={(rest) => setActiveRestaurantId(rest.id)}
             onToggleFavorite={toggleFavorite}
+            onShareRestaurant={(rest) => {
+              setShowProfileDrawer(false);
+              setFoodShareTarget({ restaurant: rest, dish: null });
+            }}
             onSwitchMode={setAppMode}
             onLogout={logoutUser}
             onOpenAuth={setAuthModalMode}

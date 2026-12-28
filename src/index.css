@@ -160,6 +160,35 @@
   display: none;
 }
 
+/* Sleek dark/light custom thin scrollbar for dropdowns & side panels */
+.fp-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.fp-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.fp-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fp-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+.fp-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(245, 158, 11, 0.65);
+}
+.dark .fp-scrollbar {
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.dark .fp-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+.dark .fp-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(245, 158, 11, 0.65);
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

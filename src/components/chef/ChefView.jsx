@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   Bell,
   Bike,
   CheckCircle2,
@@ -10,6 +11,8 @@ import {
   Flame,
   Package,
   Plus,
+  Power,
+  Search,
   Share2,
   Star,
   Store,
@@ -35,7 +38,7 @@ import { BackdropOverlay, PopModal } from '@/components/ui/MotionPrimitives';
 import { ExploreFooter } from '@/components/shared/ExploreFooter';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { InventoryPanel } from '@/components/chef/InventoryPanel';
-import { getAvailableQty } from '@/domain/inventory';
+import { computeMaxServings, getAvailableQty } from '@/domain/inventory';
 
 const CHEF_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: TrendingUp },
@@ -104,10 +107,82 @@ export const ChefView = () => {
   const [chefTab, setChefTab] = useState('dashboard');
   const [selectedRestId, setSelectedRestId] = useState(restaurants[0].id);
   const [showKitchenMenu, setShowKitchenMenu] = useState(false);
+  const [kitchenSearch, setKitchenSearch] = useState('');
+  const [kitchenFilter, setKitchenFilter] = useState('all');
+  const kitchenMenuRef = useRef(null);
   const [queueScope, setQueueScope] = useState('all');
   const [showAddDish, setShowAddDish] = useState(false);
   const [withdrawnByKitchen, setWithdrawnByKitchen] = useState({});
   const [withdrawDone, setWithdrawDone] = useState(false);
+
+  // Close Kitchen Switcher on outside click or Escape
+  useEffect(() => {
+    if (!showKitchenMenu) return undefined;
+    const onPointerDown = (event) => {
+      if (kitchenMenuRef.current && !kitchenMenuRef.current.contains(event.target)) {
+        setShowKitchenMenu(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setShowKitchenMenu(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showKitchenMenu]);
+
+  // Live per-kitchen telemetry (open/active tickets + real Dexie Auto-86 / low-stock dish alerts)
+  const kitchenMetaMap = useMemo(() => {
+    const map = new Map();
+    for (const rest of restaurants) {
+      const liveTickets = orders.filter(
+        (order) =>
+          (order.restaurantId === rest.id || order.restaurantName === rest.name) &&
+          order.status !== ORDER_STATUS.DELIVERED &&
+          order.stage !== ORDER_STAGES.CANCELLED
+      ).length;
+      let auto86Dishes = 0;
+      let lowStockDishes = 0;
+      for (const dish of rest.menu ?? []) {
+        const res = computeMaxServings(dish.id, ingredientsMap, recipesList);
+        if (res.isAuto86) auto86Dishes += 1;
+        else if (Number.isFinite(res.maxServings) && res.maxServings <= 5) {
+          lowStockDishes += 1;
+        }
+      }
+      map.set(rest.id, { liveTickets, auto86Dishes, lowStockDishes });
+    }
+    return map;
+  }, [restaurants, orders, ingredientsMap, recipesList]);
+
+  const filteredKitchens = useMemo(() => {
+    const q = kitchenSearch.trim().toLowerCase();
+    return restaurants.filter((rest) => {
+      const meta = kitchenMetaMap.get(rest.id) ?? {
+        liveTickets: 0,
+        auto86Dishes: 0,
+        lowStockDishes: 0,
+      };
+      if (kitchenFilter === 'open' && !rest.isOpen) return false;
+      if (kitchenFilter === 'live' && meta.liveTickets === 0) return false;
+      if (
+        kitchenFilter === 'alerts' &&
+        meta.auto86Dishes === 0 &&
+        meta.lowStockDishes === 0
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        rest.name.toLowerCase().includes(q) ||
+        rest.cuisines.some((c) => c.toLowerCase().includes(q)) ||
+        rest.address.toLowerCase().includes(q)
+      );
+    });
+  }, [restaurants, kitchenMetaMap, kitchenSearch, kitchenFilter]);
 
   // Add new dish form state
   const [dishName, setDishName] = useState('');
@@ -264,22 +339,37 @@ export const ChefView = () => {
               <Share2 className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            {/* Kitchen Picker Dropdown */}
-            <div className="relative">
+            {/* Upgraded Kitchen Command Switcher Dropdown */}
+            <div ref={kitchenMenuRef} className="relative">
               <button
                 type="button"
+                aria-expanded={showKitchenMenu}
+                aria-haspopup="listbox"
                 onClick={() => setShowKitchenMenu((prev) => !prev)}
-                className="inline-flex min-h-[40px] max-w-[210px] items-center gap-2 rounded-xl border border-amber-400/50 bg-fp-card px-2.5 text-xs font-semibold text-fp-text transition-colors hover:border-amber-500 dark:border-amber-500/35 dark:hover:border-amber-400/60"
+                className="inline-flex min-h-[40px] max-w-[225px] items-center gap-2 rounded-xl border border-amber-400/50 bg-fp-card px-2.5 text-xs font-semibold text-fp-text transition-colors hover:border-amber-500 dark:border-amber-500/35 dark:hover:border-amber-400/60"
               >
                 <img
                   src={activeKitchen.image}
                   alt={activeKitchen.name}
+                  onError={(event) => {
+                    event.currentTarget.src = '/images/dish-biryani.jpg';
+                  }}
                   className="h-6 w-6 shrink-0 rounded-lg object-cover"
                 />
                 <span className="hidden truncate sm:inline">
                   {activeKitchen.name}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                {(kitchenMetaMap.get(activeKitchen.id)?.auto86Dishes ?? 0) > 0 ? (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-rose-500"
+                    title="Has Auto-86 dishes"
+                  />
+                ) : null}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-amber-500 transition-transform duration-200 dark:text-amber-400 ${
+                    showKitchenMenu ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
               <AnimatePresence>
@@ -288,46 +378,197 @@ export const ChefView = () => {
                     initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                    className="absolute right-0 top-full z-50 mt-2 max-h-80 w-72 overflow-y-auto rounded-2xl border border-fp-hairline bg-fp-card p-1.5 shadow-2xl"
+                    transition={{ duration: 0.16 }}
+                    className="absolute right-0 top-full z-50 mt-2 w-[310px] overflow-hidden rounded-2xl border border-fp-hairline bg-fp-card shadow-2xl sm:w-[340px]"
                   >
-                    {restaurants.map((rest) => {
-                      const isCurrent = rest.id === selectedRestId;
-                      return (
+                    {/* Header & Instant Search */}
+                    <div className="space-y-2 border-b border-fp-hairline bg-fp-surface/70 p-2.5">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-fp-muted">
+                          Switch Kitchen · {filteredKitchens.length}/{restaurants.length}
+                        </span>
                         <button
-                          key={rest.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedRestId(rest.id);
-                            setShowKitchenMenu(false);
-                          }}
-                          className={`flex min-h-[46px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                            isCurrent
-                              ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
-                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]'
-                          }`}
+                          onClick={() => setShowKitchenMenu(false)}
+                          aria-label="Close kitchen switcher"
+                          className="rounded-lg p-1 text-fp-muted hover:bg-fp-high hover:text-fp-text"
                         >
-                          <img
-                            src={rest.image}
-                            alt={rest.name}
-                            className="h-8 w-8 shrink-0 rounded-lg object-cover"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-bold">
-                              {rest.name}
-                            </p>
-                            <p className="truncate text-[10px] text-fp-muted">
-                              ★ {rest.rating.toFixed(1)} · {rest.cuisines[0]}
-                            </p>
-                          </div>
-                          <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${
-                              rest.isOpen ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-rose-500 dark:bg-rose-400'
-                            }`}
-                            title={rest.isOpen ? 'Open' : 'Closed'}
-                          />
+                          <X className="h-3.5 w-3.5" />
                         </button>
-                      );
-                    })}
+                      </div>
+                      <div className="flex items-center gap-2 rounded-xl border border-fp-hairline bg-fp-card px-2.5">
+                        <Search className="h-3.5 w-3.5 shrink-0 text-fp-muted" aria-hidden="true" />
+                        <input
+                          type="search"
+                          value={kitchenSearch}
+                          onChange={(event) => setKitchenSearch(event.target.value)}
+                          placeholder="Search kitchen or cuisine…"
+                          className="min-h-[36px] w-full bg-transparent text-base text-fp-text placeholder:text-fp-muted focus:outline-none sm:text-xs"
+                        />
+                        {kitchenSearch ? (
+                          <button
+                            type="button"
+                            onClick={() => setKitchenSearch('')}
+                            aria-label="Clear search"
+                            className="text-fp-muted hover:text-fp-text"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                      {/* Filter Chips */}
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                        {[
+                          { id: 'all', label: 'All' },
+                          { id: 'open', label: 'Open' },
+                          { id: 'live', label: 'Live Queue' },
+                          { id: 'alerts', label: 'Stock Alerts' },
+                        ].map((chip) => {
+                          const active = kitchenFilter === chip.id;
+                          return (
+                            <button
+                              key={chip.id}
+                              type="button"
+                              onClick={() => setKitchenFilter(chip.id)}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                                active
+                                  ? 'border-amber-400 bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                  : 'border-fp-hairline bg-fp-card text-fp-muted hover:text-fp-text'
+                              }`}
+                            >
+                              {chip.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Custom Sleek Scrollable List */}
+                    <div
+                      role="listbox"
+                      className="fp-scrollbar max-h-72 space-y-1 overflow-y-auto p-1.5"
+                    >
+                      {filteredKitchens.length === 0 ? (
+                        <div className="px-3 py-6 text-center text-xs text-fp-muted">
+                          No kitchens match this filter.
+                        </div>
+                      ) : (
+                        filteredKitchens.map((rest) => {
+                          const isCurrent = rest.id === selectedRestId;
+                          const meta = kitchenMetaMap.get(rest.id) ?? {
+                            liveTickets: 0,
+                            auto86Dishes: 0,
+                            lowStockDishes: 0,
+                          };
+                          return (
+                            <button
+                              key={rest.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isCurrent}
+                              onClick={() => {
+                                setSelectedRestId(rest.id);
+                                setShowKitchenMenu(false);
+                              }}
+                              className={`flex min-h-[50px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                                isCurrent
+                                  ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-400/40 dark:bg-amber-500/15 dark:text-amber-200'
+                                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <img
+                                src={rest.image}
+                                alt={rest.name}
+                                onError={(event) => {
+                                  event.currentTarget.src = '/images/dish-biryani.jpg';
+                                }}
+                                className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-fp-hairline"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold">
+                                  {rest.name}
+                                </p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-fp-muted">
+                                  <span className="tabular-nums">
+                                    ★ {rest.rating.toFixed(1)} · {rest.cuisines[0]}
+                                  </span>
+                                  <span>· {rest.menu.length} dishes</span>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-1">
+                                <span className="inline-flex items-center gap-1">
+                                  {meta.liveTickets > 0 ? (
+                                    <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 tabular-nums text-[9px] font-extrabold text-amber-700 dark:text-amber-300">
+                                      {meta.liveTickets} live
+                                    </span>
+                                  ) : null}
+                                  <span
+                                    className={`h-2 w-2 rounded-full ${
+                                      rest.isOpen
+                                        ? 'bg-emerald-500 dark:bg-emerald-400'
+                                        : 'bg-rose-500 dark:bg-rose-400'
+                                    }`}
+                                    title={rest.isOpen ? 'Open' : 'Closed'}
+                                  />
+                                </span>
+                                {meta.auto86Dishes > 0 ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/15 px-1.5 py-0.5 tabular-nums text-[9px] font-bold text-rose-600 dark:text-rose-300">
+                                    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                                    {meta.auto86Dishes} 86&apos;d
+                                  </span>
+                                ) : meta.lowStockDishes > 0 ? (
+                                  <span className="tabular-nums text-[9px] font-semibold text-amber-600 dark:text-amber-300">
+                                    {meta.lowStockDishes} low
+                                  </span>
+                                ) : null}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Quick Command Footer */}
+                    <div className="grid grid-cols-3 gap-1 border-t border-fp-hairline bg-fp-surface/75 p-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowKitchenMenu(false);
+                          setChefTab('menu');
+                          setShowAddDish(true);
+                        }}
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-fp-hairline bg-fp-card px-1.5 text-[10px] font-bold text-fp-text hover:border-amber-400/50 hover:text-amber-500 dark:hover:text-amber-300"
+                      >
+                        <Plus className="h-3 w-3" aria-hidden="true" />
+                        <span>Add Dish</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowKitchenMenu(false);
+                          setChefTab('inventory');
+                        }}
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-fp-hairline bg-fp-card px-1.5 text-[10px] font-bold text-fp-text hover:border-amber-400/50 hover:text-amber-500 dark:hover:text-amber-300"
+                      >
+                        <Package className="h-3 w-3" aria-hidden="true" />
+                        <span>Inventory</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleKitchenOpen();
+                          setShowKitchenMenu(false);
+                        }}
+                        className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-1.5 text-[10px] font-bold ${
+                          kitchenOpen
+                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'border-rose-400/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        <Power className="h-3 w-3" aria-hidden="true" />
+                        <span>{kitchenOpen ? 'Close' : 'Open'}</span>
+                      </button>
+                    </div>
                   </motion.div>
                 ) : null}
               </AnimatePresence>
